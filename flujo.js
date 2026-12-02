@@ -1478,7 +1478,7 @@ function switchFlow(id) {
   $('#q').value = '';
   $('#owner-filter').innerHTML = '<option value="">Todos los owners</option>';
   render();
-  startSync();
+  if (puedeSincronizar()) startSync();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1557,4 +1557,10 @@ function startSync() {
 
 if (window.LicenseSync) window.LicenseSync.onStatus(renderSyncStatus);
 render();
-startSync();
+
+function puedeSincronizar() {
+  return !window.Acceso || window.Acceso.estaAutorizado();
+}
+
+if (puedeSincronizar()) startSync();
+document.addEventListener('acceso:ok', startSync);

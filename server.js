@@ -16,6 +16,7 @@ app.get('/flujo', (_req, res) => res.sendFile(path.join(__dirname, 'flujo.html')
 app.get('/flujo.html', (_req, res) => res.sendFile(path.join(__dirname, 'flujo.html')));
 app.get('/flujo.css', (_req, res) => res.sendFile(path.join(__dirname, 'flujo.css')));
 app.get('/flujo.js', (_req, res) => res.sendFile(path.join(__dirname, 'flujo.js')));
+app.get('/acceso.js', (_req, res) => res.sendFile(path.join(__dirname, 'acceso.js')));
 app.get('/sync.js', (_req, res) => res.sendFile(path.join(__dirname, 'sync.js')));
 app.get('/sync-config.js', (_req, res) => res.sendFile(path.join(__dirname, 'sync-config.js')));
 app.get('/api/health', (_req, res) => {

@@ -14,6 +14,17 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
 - **`seguimiento.html`** — Vista de seguimiento en tabla (referencia anterior).
 - **`server.js`** — Servidor Node/Express opcional y endpoint de diagnóstico `/api/sql-check`.
 
+## Acceso a la aplicación
+
+Al abrir el tablero aparece una pantalla de ingreso. Se entra con un **código único**, sin contraseña:
+
+- Código actual: **`TICA2026`**
+- Se puede cambiar en `acceso.js` (`codigo` y `nombre`).
+- Opción “Mantener la sesión en este equipo”: guarda el acceso en ese navegador; si se desmarca, se pide de nuevo al cerrar la pestaña.
+- El botón **Salir** del encabezado borra el acceso y vuelve a la pantalla de ingreso.
+
+> Es una barrera de entrada, no seguridad real: el código está en `acceso.js` (repositorio público) y la base Firestore sigue siendo accesible para quien conozca el proyecto. Para restringir de verdad hace falta Firebase Authentication (correo y contraseña) y reglas que exijan `request.auth != null`.
+
 ## Guardado de datos
 
 Hay dos modos, y la app funciona igual en ambos:
@@ -110,7 +121,7 @@ Subir al App Service, además de los archivos existentes:
 
 - `server.js` (incluye las rutas de la nueva página y de `sync.js`)
 - `flujo.html`, `flujo.css`, `flujo.js`
-- `sync.js` y `sync-config.js`
+- `acceso.js`, `sync.js` y `sync-config.js`
 - `index.html`, `seguimiento.html` y `styles.css`
 
 El App Service usa Node 24 LTS y `npm start`.

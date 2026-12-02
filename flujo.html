@@ -22,9 +22,10 @@
         <a href="seguimiento.html">Seguimiento</a>
       </nav>
       <div class="appbar-user">
+        <button type="button" class="logout-btn" id="logout-btn" hidden>Salir</button>
         <span class="sync-pill" id="sync-state" data-state="local" title="Solo este equipo"><i></i><span>Solo este equipo</span></span>
         <span class="avatar">AL</span>
-        <span class="user-name">Administrador</span>
+        <span class="user-name" id="user-name">Administrador</span>
       </div>
     </div>
   </header>
@@ -90,6 +91,7 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="acceso.js"></script>
   <script src="sync-config.js"></script>
   <script src="sync.js"></script>
   <script src="flujo.js"></script>
