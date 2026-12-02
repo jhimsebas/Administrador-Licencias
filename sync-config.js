@@ -21,4 +21,11 @@
 /* Estas claves son públicas por diseño; la seguridad se define en     */
 /* las reglas de Firestore (ver README).                                */
 
-window.LICENSE_SYNC_CONFIG = null;
+window.LICENSE_SYNC_CONFIG = {
+  apiKey: "AIzaSyARfrCrccvgMLhZsGldlX1uR0X4VddsGwE",
+  authDomain: "administrador-licencias-451dd.firebaseapp.com",
+  projectId: "administrador-licencias-451dd",
+  storageBucket: "administrador-licencias-451dd.firebasestorage.app",
+  messagingSenderId: "924185572124",
+  appId: "1:924185572124:web:dc9280fec74362ac5d80d9"
+};
