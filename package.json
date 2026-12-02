@@ -1,0 +1,17 @@
+{
+  "name": "chinalco-license-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Seguimiento de renovaciones de licencias TICA",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mssql": "^11.0.1"
+  }
+}

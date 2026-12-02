@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0d2b3e" />
+  <title>Flujo de licencias | TICA Chinalco</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="flujo.css" />
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="flujo.html">
+        <span class="brand-mark">C</span>
+        <span class="brand-text"><b>CHINALCO</b><small>TECNOLOGÍA · TICA</small></span>
+      </a>
+      <nav class="main-nav">
+        <a class="active" href="flujo.html">Flujo por etapas</a>
+        <a href="seguimiento.html">Seguimiento</a>
+      </nav>
+      <div class="appbar-user">
+        <span class="sync-pill" id="sync-state" data-state="local" title="Solo este equipo"><i></i><span>Solo este equipo</span></span>
+        <span class="avatar">AL</span>
+        <span class="user-name">Administrador</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <div class="eyebrow">CENTRO DE CONTROL · RENOVACIONES</div>
+        <h1 id="page-title">Flujo de licencias</h1>
+        <p id="page-subtitle">Arrastra cada licencia entre las etapas para saber exactamente dónde está.</p>
+        <div class="flow-switch" role="tablist" aria-label="Tipo de flujo">
+          <button type="button" class="flow-tab active" data-flow="software" role="tab" aria-selected="true">Licencias software</button>
+          <button type="button" class="flow-tab" data-flow="ssl" role="tab" aria-selected="false">Certificados SSL</button>
+        </div>
+      </div>
+      <div class="hero-stats" id="hero-stats"></div>
+    </div>
+  </section>
+
+  <section class="period-bar">
+    <div class="period-nav">
+      <button class="round-btn" id="prev-month" aria-label="Mes anterior">‹</button>
+      <div class="period-label">
+        <span id="period-month">Noviembre</span>
+        <b id="period-year">2026</b>
+      </div>
+      <button class="round-btn" id="next-month" aria-label="Mes siguiente">›</button>
+      <button class="today-btn" id="today-btn">Mes actual</button>
+    </div>
+    <div class="period-picker">
+      <select id="year-select" aria-label="Año"></select>
+      <div class="months" id="months" role="tablist" aria-label="Mes"></div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <label class="search">
+      <span>⌕</span>
+      <input id="q" type="search" placeholder="Buscar licencia, owner, proveedor o área…" />
+    </label>
+    <select id="owner-filter" aria-label="Filtrar por owner"><option value="">Todos los owners</option></select>
+    <span class="result-count" id="result-count"></span>
+    <div class="toolbar-actions">
+      <button class="btn ghost" id="list-btn" title="Ver todas las licencias del mes con su etapa y siguiente paso">☰ Listado</button>
+      <button class="btn ghost" id="export-btn" title="Descargar respaldo JSON">↧ Exportar</button>
+      <label class="btn ghost file-btn" title="Cargar respaldo JSON">↥ Importar<input id="import-input" type="file" accept="application/json" hidden /></label>
+      <button class="btn primary" id="new-btn">＋ Nueva licencia</button>
+    </div>
+  </div>
+
+  <main class="board-scroll">
+    <div class="board" id="board"></div>
+  </main>
+
+  <div class="hint">
+    <span>ⓘ</span> Arrastra las tarjetas para cambiar de etapa · Haz clic en una tarjeta para editar datos y ver su historial · <span id="hint-store">Los datos se guardan en este navegador.</span>
+    <button class="hint-reset" id="reset-demo">Restablecer demo</button>
+  </div>
+
+  <div class="scrim hidden" id="scrim">
+    <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="sync-config.js"></script>
+  <script src="sync.js"></script>
+  <script src="flujo.js"></script>
+</body>
+</html>

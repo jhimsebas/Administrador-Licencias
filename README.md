@@ -1,0 +1,116 @@
+# Administrador de Licencias · TICA Chinalco
+
+Prototipo web para controlar el avance de las renovaciones de licencias de software y certificados SSL.
+
+## Páginas
+
+- **`flujo.html`** — Tablero Kanban por etapas (página principal; `index.html` redirige aquí).
+  - Dos flujos independientes, con datos y etapas propias: **Licencias software** y **Certificados SSL**.
+  - Licencias: 10 etapas (correo de aviso → documento firmado → SOLPED → cotización → OC/OS → certificado de licencia → generación de conformidad → conformidad firmada → HES → factura).
+  - Certificados SSL: 6 etapas (correo de aviso → confirmación de renovación → averiguar precio → pago → emisión de certificado → instalación en servidor).
+  - Encabezado por año y mes, arrastrar y soltar tarjetas, botones ‹ › para avanzar/retroceder y edición completa desde el detalle.
+  - Alta de licencias o certificados en cualquier etapa, filtros por texto y owner, exportación/importación JSON y restauración de datos.
+  - Botón **Listado**: muestra cada software/certificado del mes con su etapa actual, el paso siguiente y la fecha de vencimiento.
+- **`seguimiento.html`** — Vista de seguimiento en tabla (referencia anterior).
+- **`server.js`** — Servidor Node/Express opcional y endpoint de diagnóstico `/api/sql-check`.
+
+## Guardado de datos
+
+Hay dos modos, y la app funciona igual en ambos:
+
+| Modo | Cuándo | Dónde se guarda |
+|---|---|---|
+| **Local** | `sync-config.js` está en `null` | `localStorage` del navegador (solo ese equipo) |
+| **Compartido** | `sync-config.js` tiene la configuración de Firebase | Firestore (todas las computadoras ven lo mismo) |
+
+En el encabezado aparece el estado: *Solo este equipo*, *Conectando…*, *Guardando…* o *Guardado en línea*. Si se cae la conexión, los cambios se guardan en el navegador y se mantienen al volver.
+
+Detalles del modo compartido:
+
+- Las **tarjetas** (licencias y certificados) se comparten entre todos.
+- El **mes que estás viendo** es personal de cada navegador: no cambia la vista de los demás.
+- Se guarda un documento por flujo (`boards/software` y `boards/ssl`) en Firestore.
+- Si dos personas editan al mismo tiempo, gana el último guardado (última escritura). Para un equipo pequeño es suficiente; si se necesita más control se puede pasar a un documento por licencia.
+- Límite práctico del documento: 1 MB de Firestore. Con el historial recortado a 40 eventos por tarjeta alcanza para cientos de licencias.
+
+## Activar el guardado compartido (gratis, ~5 minutos)
+
+1. Entra a <https://console.firebase.google.com> y crea un proyecto (puedes desactivar Google Analytics).
+2. En el menú, **Compilación → Firestore Database → Crear base de datos**. Elige modo producción y una ubicación (por ejemplo `southamerica-east1`).
+3. Pestaña **Reglas**, pega esto y publica:
+
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /boards/{flow} {
+         allow read, write: if true;
+       }
+     }
+   }
+   ```
+
+4. Ve a **Configuración del proyecto (⚙) → General → Tus apps → Web `</>`**, registra la app y copia el objeto `firebaseConfig`.
+5. Pega ese objeto en `sync-config.js`:
+
+   ```js
+   window.LICENSE_SYNC_CONFIG = {
+     apiKey: "AIza...",
+     authDomain: "mi-proyecto.firebaseapp.com",
+     projectId: "mi-proyecto",
+     storageBucket: "mi-proyecto.appspot.com",
+     messagingSenderId: "1234567890",
+     appId: "1:1234567890:web:abcdef"
+   };
+   ```
+
+6. Publica de nuevo la web. La primera vez se sube lo que tengas en el navegador y desde ahí todos ven lo mismo.
+
+> Las claves de Firebase son públicas por diseño (van en el navegador). La seguridad la dan las reglas. Con `allow write: if true` cualquiera que conozca el proyecto puede editar: sirve para un prototipo interno. Antes de usarlo con datos sensibles conviene activar Firebase Auth (correo/contraseña) y exigir sesión en las reglas.
+
+### Plan gratuito
+
+Firestore incluye 50 000 lecturas y 20 000 escrituras por día, más 1 GiB de almacenamiento. Cada cambio en el tablero es 1 escritura y cada apertura de la página es 1 lectura por flujo. Para ~200 licencias y un equipo pequeño sobra.
+
+## Publicar gratis en GitHub Pages
+
+1. Crea un repositorio (puede ser público) y sube el proyecto:
+
+   ```bash
+   git init
+   git add .
+   git commit -m "Tablero de licencias TICA"
+   git branch -M main
+   git remote add origin https://github.com/USUARIO/REPO.git
+   git push -u origin main
+   ```
+
+2. En GitHub: **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**.
+3. En 1–2 minutos queda en `https://USUARIO.github.io/REPO/` (abre `index.html`, que redirige a `flujo.html`).
+4. Cada `git push` actualiza el sitio.
+
+Notas:
+
+- GitHub Pages solo sirve archivos estáticos: `server.js` y `/api/*` **no** se ejecutan ahí. Para el tablero no hace falta: el guardado compartido va directo a Firestore.
+- Si el repositorio es privado, GitHub Pages requiere un plan pago. Alternativas gratis con repo privado: Netlify o Cloudflare Pages (arrastras la carpeta, sin backend).
+- El repositorio público muestra el código y los datos de ejemplo que están en `flujo.js`. No pongas información confidencial en los datos iniciales.
+
+## Ejecutar localmente
+
+```bash
+npm install
+npm start
+```
+
+Abrir `http://localhost:8080/flujo.html`.
+
+## Despliegue en Azure App Service
+
+Subir al App Service, además de los archivos existentes:
+
+- `server.js` (incluye las rutas de la nueva página y de `sync.js`)
+- `flujo.html`, `flujo.css`, `flujo.js`
+- `sync.js` y `sync-config.js`
+- `index.html`, `seguimiento.html` y `styles.css`
+
+El App Service usa Node 24 LTS y `npm start`.

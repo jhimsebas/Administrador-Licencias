@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#102a43" />
+  <title>Licencias TICA | Seguimiento de renovaciones</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Inicio"><span class="brand-mark">C</span><span><b>CHINALCO</b><small>TECNOLOGÍA · TICA</small></span></a>
+      <div class="side-label">GESTIÓN</div>
+      <a class="nav-link nav-link-anchor" href="flujo.html"><span class="nav-icon">▥</span>Flujo por etapas</a>
+      <button class="nav-link active" data-view="workflow"><span class="nav-icon">▦</span>Seguimiento<span class="nav-count" id="nav-count">0</span></button>
+      <button class="nav-link" data-view="licenses"><span class="nav-icon">▤</span>Catálogo de licencias</button>
+      <div class="sidebar-bottom"><div class="side-label">ESPACIO DE TRABAJO</div><div class="profile"><div class="avatar">AL</div><div><b>Administrador</b><small>Gestor de licencias</small></div><span class="dots">···</span></div><div class="demo-note"><span class="demo-dot"></span> Entorno de demostración</div></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><div class="crumb">TICA <span>/</span> Gestión de licencias</div><div class="top-actions"><span class="live-indicator">● Datos de ejemplo</span><button class="icon-button" aria-label="Notificaciones">♧<i></i></button><div class="avatar small-avatar">AL</div></div></header>
+      <section class="page-content">
+        <div class="page-heading"><div><div class="eyebrow">CENTRO DE CONTROL · LICENCIAS</div><h1 id="page-title">Seguimiento de renovaciones</h1><p id="page-subtitle">Una vista clara de cada renovación, su responsable y el siguiente paso.</p></div><button id="add-button" class="primary-button"><span>＋</span> Nueva renovación</button></div>
+        <div id="workflow-view">
+          <section class="metric-grid" id="metrics"></section>
+          <section class="panel workflow-panel">
+            <div class="panel-heading"><div><h2>Renovaciones en seguimiento</h2><p>Actualiza la etapa y mantén visible la próxima acción.</p></div><button class="text-button" id="clear-filters">↻ <span>Limpiar filtros</span></button></div>
+            <div class="toolbar"><label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Buscar software, owner o proveedor..." /></label><select id="stage-filter" aria-label="Filtrar por etapa"><option value="">Todas las etapas</option></select><select id="urgency-filter" aria-label="Filtrar por vencimiento"><option value="">Todos los vencimientos</option><option value="urgent">Vence en 30 días</option><option value="soon">Vence en 60 días</option><option value="later">Más de 60 días</option><option value="overdue">Vencida</option></select><button class="filter-button" id="filter-button">☷ <span>Filtros</span></button></div>
+            <div class="table-wrap"><table><thead><tr><th>SOFTWARE / PROVEEDOR</th><th>OWNER · ÁREA</th><th>VENCIMIENTO</th><th>ETAPA DE RENOVACIÓN</th><th>PRÓXIMA ACCIÓN</th><th></th></tr></thead><tbody id="license-rows"></tbody></table><div class="empty-state hidden" id="empty-state"><div>⌕</div><b>No encontramos renovaciones</b><p>Prueba cambiando los filtros o el término de búsqueda.</p></div></div>
+            <footer class="table-footer"><span id="result-count"></span><span class="sample-caption">Datos ficticios · No conectado a SQL</span></footer>
+          </section>
+          <div class="footnote"><span>ⓘ</span> El estado de la licencia (activa, de baja) es independiente de la etapa de renovación.</div>
+        </div>
+        <div id="licenses-view" class="hidden"></div>
+      </section>
+    </main>
+  </div>
+  <div class="modal-backdrop hidden" id="modal"><section class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div id="modal-content"></div></section></div>
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
