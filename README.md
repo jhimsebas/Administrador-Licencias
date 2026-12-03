@@ -6,7 +6,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
 
 - **`flujo.html`** — Tablero Kanban por etapas (página principal; `index.html` redirige aquí).
   - Dos flujos independientes, con datos y etapas propias: **Licencias software** y **Certificados SSL**.
-  - Licencias: 11 etapas (correo de aviso → documento firmado → SOLPED → cotización → OC/OS → certificado de licencia → generación de conformidad → conformidad firmada → HES → confirmación de instalación → factura).
+  - Licencias: 11 etapas (correo de aviso → documento firmado → SOLPED → cotización → OC/OS → certificado de licencia → confirmación de instalación → generación de conformidad → conformidad firmada → HES → factura).
   - Certificados SSL: 6 etapas (correo de aviso → confirmación de renovación → averiguar precio → pago → emisión de certificado → instalación en servidor).
   - Encabezado por año y mes, arrastrar y soltar tarjetas, botones ‹ › para avanzar/retroceder y edición completa desde el detalle.
   - Alta de licencias o certificados en cualquier etapa, filtros por texto y owner, exportación/importación JSON y restauración de datos.

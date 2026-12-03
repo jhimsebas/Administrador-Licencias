@@ -10,10 +10,10 @@ const SOFTWARE_STAGES = [
   { id: 'cotizacion',            n: 'Cotización',               d: 'Recibida / en evaluación',         c: '#ae853c' },
   { id: 'oc',                    n: 'OC / OS',                  d: 'Orden de compra / servicio',       c: '#3c7c9c' },
   { id: 'certificado',           n: 'Certificado de licencia',  d: 'Licencia / certificado recibido',  c: '#5f8a68' },
+  { id: 'instalacion',           n: 'Confirmación de instalación', d: 'Instalación confirmada con el área', c: '#4f8a6e' },
   { id: 'conformidad',           n: 'Generación de conformidad',d: 'Conformidad elaborada',            c: '#ab6057' },
   { id: 'conformidad_firmada',   n: 'Conformidad firmada',      d: 'Firma del supervisor TICA',        c: '#8d5148' },
   { id: 'hes',                   n: 'HES',                      d: 'Generada en SAP',                  c: '#6c8b57' },
-  { id: 'instalacion',           n: 'Confirmación de instalación', d: 'Instalación confirmada con el área', c: '#4f8a6e' },
   { id: 'factura',               n: 'Factura',                  d: 'Registrada / pagada',              c: '#2c6f5c' }
 ];
 
