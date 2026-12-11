@@ -8,7 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="flujo.css" />
+  <script>
+    // Versiona CSS/JS con la fecha de publicación para no quedarse con archivos
+    // viejos en caché (GitHub Pages los guarda 10 minutos).
+    (function () {
+      var v = '?v=' + Math.round(new Date(document.lastModified).getTime() / 60000);
+      document.write('<link rel="stylesheet" href="flujo.css' + v + '">');
+    })();
+  </script>
 </head>
 <body>
   <header class="appbar">
@@ -91,9 +98,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="acceso.js"></script>
-  <script src="sync-config.js"></script>
-  <script src="sync.js"></script>
-  <script src="flujo.js"></script>
+  <script>
+    (function () {
+      var v = '?v=' + Math.round(new Date(document.lastModified).getTime() / 60000);
+      ['acceso.js', 'sync-config.js', 'sync.js', 'flujo.js'].forEach(function (src) {
+        document.write('<script src="' + src + v + '"><\/script>');
+      });
+    })();
+  </script>
 </body>
 </html>
