@@ -4,6 +4,7 @@
 /* Etapas del flujo                                                    */
 /* ------------------------------------------------------------------ */
 const SOFTWARE_STAGES = [
+  { id: 'inicio',                n: 'Inicio',                   d: 'Pendiente de iniciar gestión',     c: '#7d93a3' },
   { id: 'aviso',                 n: 'Correo de aviso',          d: 'Aviso enviado',                    c: '#4a7fa3' },
   { id: 'documento',             n: 'Documento firmado',        d: 'Formato firmado recibido',         c: '#4f8d86' },
   { id: 'solped',                n: 'SOLPED aprobada',          d: 'Aprobada en SAP',                  c: '#8176ad' },
@@ -18,6 +19,7 @@ const SOFTWARE_STAGES = [
 ];
 
 const SSL_STAGES = [
+  { id: 'inicio',        n: 'Inicio',                     d: 'Pendiente de iniciar gestión',  c: '#7d93a3' },
   { id: 'aviso',         n: 'Correo de aviso',           d: 'Aviso de vencimiento enviado', c: '#4a7fa3' },
   { id: 'confirmacion',  n: 'Confirmación de renovación', d: 'Renovación confirmada',        c: '#4f8d86' },
   { id: 'precio',        n: 'Averiguar precio',           d: 'Precio / cotización obtenida', c: '#ae853c' },
@@ -1210,7 +1212,7 @@ function openDialog(cardId, presetStage) {
           <div class="stage-grid" id="stage-grid">
             ${STAGES.map((s, i) => `
               <button type="button" class="stage-opt ${s.id === selectedStage ? 'sel' : ''}" data-stage="${s.id}" style="--accent:${s.c}">
-                <span class="sn">${i + 1}</span><span>${esc(s.n)}</span>
+                <span class="sn">${i}</span><span>${esc(s.n)}</span>
               </button>`).join('')}
           </div>
         </div>
