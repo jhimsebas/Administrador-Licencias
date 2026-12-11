@@ -1439,7 +1439,30 @@ function firstName(owner) {
   return lower.charAt(0).toLocaleUpperCase('es') + lower.slice(1);
 }
 
-function mailText(card) {
+function mailSubject(card) {
+  return `Aviso de próximo vencimiento y gestión de renovación de certificado - ${certTitle(card)}`;
+}
+
+function mailBodyHtml(card) {
+  const nombre = firstName(card.owner);
+  const saludo = nombre ? `Estimado ${nombre},` : 'Estimado equipo,';
+  const vence = card.expiry ? fmtNumeric(card.expiry) : '(fecha por definir)';
+  const certificado = certTitle(card);
+  return `<div style="font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 11pt; color: #000;">
+<p style="margin: 0 0 12px;"><strong>${esc(saludo)}</strong></p>
+<p style="margin: 0 0 12px;">Le notificamos que el certificado digital <strong>${esc(certificado)}</strong> asignado a su servicio/plataforma se encuentra próximo a vencer el <strong>${esc(vence)}</strong></p>
+<p style="margin: 0 0 8px;">Con la finalidad de evitar la caída de servicios, errores de seguridad en las aplicaciones o interrupciones operativas, necesitamos confirmar si se procederá con su renovación:</p>
+<ul style="margin: 0 0 12px; padding-left: 22px;">
+<li style="margin-bottom: 8px;"><strong>En caso de SÍ requerir la renovación:</strong> Por favor responder a este correo confirmando la continuidad del certificado e indicando si se mantienen las mismas características técnicas (tipo de certificado, vigencia de 1 año).</li>
+<li style="margin-bottom: 8px;"><strong>En caso de NO requerir la renovación:</strong> Le solicitamos responder confirmando que el servicio ya no se encuentra operativo o que no requiere el certificado, a fin de darlo de baja y actualizar nuestro inventario de activos.</li>
+</ul>
+<p style="margin: 0 0 12px;">Quedamos a la espera de su pronta confirmación para proceder según corresponda.</p>
+<p style="margin: 0 0 4px;"><strong>Saludos cordiales,</strong></p>
+<p style="margin: 0;"><strong>Administrador de Licencias Chinalco</strong></p>
+</div>`;
+}
+
+function mailPlainText(card) {
   const nombre = firstName(card.owner);
   const saludo = nombre ? `Estimado ${nombre},` : 'Estimado equipo,';
   const vence = card.expiry ? fmtNumeric(card.expiry) : '(fecha por definir)';
@@ -1449,8 +1472,9 @@ Le notificamos que el certificado digital ${certTitle(card)} asignado a su servi
 
 Con la finalidad de evitar la caída de servicios, errores de seguridad en las aplicaciones o interrupciones operativas, necesitamos confirmar si se procederá con su renovación:
 
-En caso de SÍ requerir la renovación: Por favor responder a este correo confirmando la continuidad del certificado e indicando si se mantienen las mismas características técnicas (tipo de certificado, vigencia de 1 año).
-En caso de NO requerir la renovación: Le solicitamos responder confirmando que el servicio ya no se encuentra operativo o que no requiere el certificado, a fin de darlo de baja y actualizar nuestro inventario de activos.
+• En caso de SÍ requerir la renovación: Por favor responder a este correo confirmando la continuidad del certificado e indicando si se mantienen las mismas características técnicas (tipo de certificado, vigencia de 1 año).
+• En caso de NO requerir la renovación: Le solicitamos responder confirmando que el servicio ya no se encuentra operativo o que no requiere el certificado, a fin de darlo de baja y actualizar nuestro inventario de activos.
+
 Quedamos a la espera de su pronta confirmación para proceder según corresponda.
 
 Saludos cordiales,
@@ -1486,6 +1510,40 @@ async function copyText(text) {
   }
 }
 
+async function copyRich(html, text) {
+  try {
+    if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([text], { type: 'text/plain' })
+      })]);
+      return true;
+    }
+  } catch (_) {
+    /* usar el respaldo */
+  }
+  try {
+    const holder = document.createElement('div');
+    holder.contentEditable = 'true';
+    holder.innerHTML = html;
+    holder.style.position = 'fixed';
+    holder.style.top = '0';
+    holder.style.left = '-9999px';
+    document.body.appendChild(holder);
+    const range = document.createRange();
+    range.selectNodeContents(holder);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const ok = document.execCommand('copy');
+    sel.removeAllRanges();
+    holder.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
 function openMailDialog(card) {
   const dialog = $('#dialog');
   dialog.innerHTML = `
@@ -1499,12 +1557,19 @@ function openMailDialog(card) {
     </div>
     <div class="dlg-body">
       <div class="field">
-        <label for="mail-text">Texto del correo</label>
-        <textarea id="mail-text" class="mail-text" rows="16">${esc(mailText(card))}</textarea>
+        <label for="mail-subject">Asunto</label>
+        <div class="mail-subject-row">
+          <input id="mail-subject" type="text" value="${esc(mailSubject(card))}" autocomplete="off" />
+          <button type="button" class="btn ghost" id="mail-copy-subject">Copiar</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="mail-body">Texto del correo</label>
+        <div id="mail-body" class="mail-preview" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto del correo">${mailBodyHtml(card)}</div>
       </div>
     </div>
     <div class="dlg-foot">
-      <span class="list-foot">Puedes editar el texto antes de copiarlo.</span>
+      <span class="list-foot">Puedes editar el asunto y el texto antes de copiarlos.</span>
       <div class="right">
         <button type="button" class="btn ghost" data-close>Cerrar</button>
         <button type="button" class="btn primary" id="mail-copy">Copiar texto</button>
@@ -1514,12 +1579,15 @@ function openMailDialog(card) {
   $('#scrim').classList.remove('hidden');
   dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
 
-  const area = dialog.querySelector('#mail-text');
-  area.focus();
+  const subject = dialog.querySelector('#mail-subject');
+  const body = dialog.querySelector('#mail-body');
+  dialog.querySelector('#mail-copy-subject').addEventListener('click', async () => {
+    const ok = await copyText(subject.value);
+    showToast(ok ? 'Asunto copiado' : 'No se pudo copiar; selecciona el asunto y usa Ctrl+C');
+  });
   dialog.querySelector('#mail-copy').addEventListener('click', async () => {
-    const ok = await copyText(area.value);
+    const ok = await copyRich(body.innerHTML, body.innerText);
     showToast(ok ? 'Texto copiado' : 'No se pudo copiar; selecciona el texto y usa Ctrl+C');
-    if (ok) area.focus();
   });
 }
 
