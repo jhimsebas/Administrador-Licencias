@@ -11,7 +11,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
   - Encabezado por año y mes, arrastrar y soltar tarjetas, botones ‹ › para avanzar/retroceder y edición completa desde el detalle.
   - Alta de licencias o certificados en cualquier etapa, filtros por texto y owner, exportación/importación JSON y restauración de datos.
   - Botón **Listado**: muestra cada software/certificado del mes con su etapa actual, el paso siguiente y la fecha de vencimiento.
-  - En cada certificado SSL, el botón **✉** redacta el correo de aviso con el nombre del certificado, la fecha de vencimiento y el owner, listo para copiar.
+  - En los certificados SSL que están en la etapa **Inicio**, el botón **✉** redacta el correo de aviso con el nombre del certificado, la fecha de vencimiento y el owner, listo para copiar.
   - El CSS y los JS se cargan con un parámetro de versión (`?v=fecha`) para que una publicación nueva no se vea con archivos viejos en caché.
 - **`seguimiento.html`** — Vista de seguimiento en tabla (referencia anterior).
 - **`server.js`** — Servidor Node/Express opcional y endpoint de diagnóstico `/api/sql-check`.

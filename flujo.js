@@ -930,7 +930,7 @@ function cardHTML(card) {
       <div class="card-foot">
         <span class="area" title="${esc(card.area || '')}">${esc(card.area || 'Sin área')}</span>
         <span class="card-tools">
-          ${activeFlow === 'ssl' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
+          ${activeFlow === 'ssl' && card.stage === 'inicio' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
           <span class="arrows">
             <button type="button" data-prev title="Etapa anterior" ${index === 0 ? 'disabled' : ''}>‹</button>
             <button type="button" data-next title="Etapa siguiente" ${index === STAGES.length - 1 ? 'disabled' : ''}>›</button>
