@@ -929,9 +929,12 @@ function cardHTML(card) {
       </div>
       <div class="card-foot">
         <span class="area" title="${esc(card.area || '')}">${esc(card.area || 'Sin área')}</span>
-        <span class="arrows">
-          <button type="button" data-prev title="Etapa anterior" ${index === 0 ? 'disabled' : ''}>‹</button>
-          <button type="button" data-next title="Etapa siguiente" ${index === STAGES.length - 1 ? 'disabled' : ''}>›</button>
+        <span class="card-tools">
+          ${activeFlow === 'ssl' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
+          <span class="arrows">
+            <button type="button" data-prev title="Etapa anterior" ${index === 0 ? 'disabled' : ''}>‹</button>
+            <button type="button" data-next title="Etapa siguiente" ${index === STAGES.length - 1 ? 'disabled' : ''}>›</button>
+          </span>
         </span>
       </div>
     </article>`;
@@ -1013,6 +1016,12 @@ function bindCards() {
 
     const prev = el.querySelector('[data-prev]');
     const next = el.querySelector('[data-next]');
+    const mail = el.querySelector('[data-mail]');
+    if (mail) mail.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const card = state.cards.find((c) => c.id === el.dataset.id);
+      if (card) openMailDialog(card);
+    });
     if (prev) prev.addEventListener('click', (e) => {
       e.stopPropagation();
       const card = state.cards.find((c) => c.id === el.dataset.id);
@@ -1409,6 +1418,109 @@ function openStageList() {
   dialog.classList.add('wide');
   $('#scrim').classList.remove('hidden');
   dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
+}
+
+/* ------------------------------------------------------------------ */
+/* Correo de aviso para certificados SSL                               */
+/* ------------------------------------------------------------------ */
+function certTitle(card) {
+  const name = String(card.name || '').trim();
+  return name.replace(/^certificado\s+ssl\s*[-–—:]\s*/i, '').trim() || name;
+}
+
+function firstName(owner) {
+  const text = String(owner || '').trim();
+  if (!text) return '';
+  const parts = text.split(/\s+/).filter(Boolean);
+  // "Alexander Espinoza Yuca" → Alexander;  "ACUÑA OLARTE HEBERT" → Hebert
+  const allCaps = text === text.toLocaleUpperCase('es');
+  const raw = allCaps ? parts[parts.length - 1] : parts[0];
+  const lower = raw.toLocaleLowerCase('es');
+  return lower.charAt(0).toLocaleUpperCase('es') + lower.slice(1);
+}
+
+function mailText(card) {
+  const nombre = firstName(card.owner);
+  const saludo = nombre ? `Estimado ${nombre},` : 'Estimado equipo,';
+  const vence = card.expiry ? fmtNumeric(card.expiry) : '(fecha por definir)';
+  return `${saludo}
+
+Le notificamos que el certificado digital ${certTitle(card)} asignado a su servicio/plataforma se encuentra próximo a vencer el ${vence}
+
+Con la finalidad de evitar la caída de servicios, errores de seguridad en las aplicaciones o interrupciones operativas, necesitamos confirmar si se procederá con su renovación:
+
+En caso de SÍ requerir la renovación: Por favor responder a este correo confirmando la continuidad del certificado e indicando si se mantienen las mismas características técnicas (tipo de certificado, vigencia de 1 año).
+En caso de NO requerir la renovación: Le solicitamos responder confirmando que el servicio ya no se encuentra operativo o que no requiere el certificado, a fin de darlo de baja y actualizar nuestro inventario de activos.
+Quedamos a la espera de su pronta confirmación para proceder según corresponda.
+
+Saludos cordiales,
+
+Administrador de Licencias Chinalco`;
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {
+    /* usar el respaldo */
+  }
+  try {
+    const temp = document.createElement('textarea');
+    temp.value = text;
+    temp.setAttribute('readonly', '');
+    temp.style.position = 'fixed';
+    temp.style.top = '0';
+    temp.style.left = '-9999px';
+    document.body.appendChild(temp);
+    temp.focus();
+    temp.select();
+    temp.setSelectionRange(0, temp.value.length);
+    const ok = document.execCommand('copy');
+    temp.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function openMailDialog(card) {
+  const dialog = $('#dialog');
+  dialog.innerHTML = `
+    <div class="dialog-head">
+      <div>
+        <div class="dlg-eyebrow">CORREO DE AVISO</div>
+        <h2 id="dlg-title">Redactar correo de aviso</h2>
+        <p>${esc(certTitle(card))} · ${esc(card.owner ? ownerDisplay(card.owner) : 'Sin owner')}</p>
+      </div>
+      <button type="button" class="x" data-close aria-label="Cerrar">×</button>
+    </div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="mail-text">Texto del correo</label>
+        <textarea id="mail-text" class="mail-text" rows="16">${esc(mailText(card))}</textarea>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <span class="list-foot">Puedes editar el texto antes de copiarlo.</span>
+      <div class="right">
+        <button type="button" class="btn ghost" data-close>Cerrar</button>
+        <button type="button" class="btn primary" id="mail-copy">Copiar texto</button>
+      </div>
+    </div>`;
+  dialog.classList.add('wide');
+  $('#scrim').classList.remove('hidden');
+  dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
+
+  const area = dialog.querySelector('#mail-text');
+  area.focus();
+  dialog.querySelector('#mail-copy').addEventListener('click', async () => {
+    const ok = await copyText(area.value);
+    showToast(ok ? 'Texto copiado' : 'No se pudo copiar; selecciona el texto y usa Ctrl+C');
+    if (ok) area.focus();
+  });
 }
 
 /* ------------------------------------------------------------------ */

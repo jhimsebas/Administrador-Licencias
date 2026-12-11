@@ -531,6 +531,31 @@ button { cursor: pointer; }
 .arrows button:hover { background: #e9f3f8; color: #1c7099; border-color: #bcd8e6; }
 .arrows button:disabled { opacity: .3; cursor: default; }
 .arrows button:disabled:hover { background: #fbfdfe; color: #6c8697; border-color: #e1eaf0; }
+.card-tools { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.mail-btn {
+  width: 20px; height: 20px;
+  border: 1px solid #dbe7ee;
+  background: #fbfdfe;
+  border-radius: 5px;
+  color: #4a7fa3;
+  font-size: 10px;
+  line-height: 1;
+  display: grid; place-items: center;
+  padding: 0;
+}
+.mail-btn:hover { background: #e9f3f8; color: #1c7099; border-color: #bcd8e6; }
+.mail-text {
+  width: 100%;
+  min-height: 300px;
+  border: 1px solid #d5e2ea;
+  border-radius: 9px;
+  padding: 12px 13px;
+  background: #f9fbfc;
+  color: #243b4a;
+  font: 12px/1.6 'DM Sans', system-ui, sans-serif;
+  resize: vertical;
+}
+.mail-text:focus { outline: none; border-color: #4a7fa3; box-shadow: 0 0 0 3px rgba(74, 127, 163, .15); background: #fff; }
 
 /* ---------- Hint ---------- */
 .hint {
