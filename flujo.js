@@ -930,7 +930,7 @@ function cardHTML(card) {
       <div class="card-foot">
         <span class="area" title="${esc(card.area || '')}">${esc(card.area || 'Sin área')}</span>
         <span class="card-tools">
-          ${activeFlow === 'ssl' && card.stage === 'inicio' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
+          ${card.stage === 'inicio' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
           <span class="arrows">
             <button type="button" data-prev title="Etapa anterior" ${index === 0 ? 'disabled' : ''}>‹</button>
             <button type="button" data-next title="Etapa siguiente" ${index === STAGES.length - 1 ? 'disabled' : ''}>›</button>
@@ -1439,16 +1439,18 @@ function firstName(owner) {
   return lower.charAt(0).toLocaleUpperCase('es') + lower.slice(1);
 }
 
-function mailSubject(card) {
+const MAIL_FONT = "font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 11pt; color: #000;";
+
+function sslMailSubject(card) {
   return `Aviso de próximo vencimiento y gestión de renovación de certificado - ${certTitle(card)}`;
 }
 
-function mailBodyHtml(card) {
+function sslMailBodyHtml(card) {
   const nombre = firstName(card.owner);
   const saludo = nombre ? `Estimado ${nombre},` : 'Estimado equipo,';
   const vence = card.expiry ? fmtNumeric(card.expiry) : '(fecha por definir)';
   const certificado = certTitle(card);
-  return `<div style="font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 11pt; color: #000;">
+  return `<div style="${MAIL_FONT}">
 <p style="margin: 0 0 12px;"><strong>${esc(saludo)}</strong></p>
 <p style="margin: 0 0 12px;">Le notificamos que el certificado digital <strong>${esc(certificado)}</strong> asignado a su servicio/plataforma se encuentra próximo a vencer el <strong>${esc(vence)}</strong></p>
 <p style="margin: 0 0 8px;">Con la finalidad de evitar la caída de servicios, errores de seguridad en las aplicaciones o interrupciones operativas, necesitamos confirmar si se procederá con su renovación:</p>
@@ -1462,24 +1464,53 @@ function mailBodyHtml(card) {
 </div>`;
 }
 
-function mailPlainText(card) {
-  const nombre = firstName(card.owner);
-  const saludo = nombre ? `Estimado ${nombre},` : 'Estimado equipo,';
+/* ---------------------- Licencias de software ---------------------- */
+function licGreetingName(owner) {
+  const text = String(owner || '').trim();
+  if (!text) return '';
+  if (text.includes(',')) {
+    // "APELLIDOS, NOMBRES"
+    const [surnames, names] = text.split(',');
+    const given = names.trim().split(/\s+/)[0] || '';
+    const surname = surnames.trim().split(/\s+/)[0] || '';
+    return titleCase([given, surname].filter(Boolean).join(' '));
+  }
+  const parts = text.split(/\s+/).filter(Boolean);
+  // "ROSALES REYES ANA" → Ana Rosales;  "Ana Rosales" → Ana Rosales
+  const allCaps = text === text.toLocaleUpperCase('es');
+  const given = allCaps ? parts[parts.length - 1] : parts[0];
+  const surname = allCaps ? parts[0] : (parts[1] || '');
+  return titleCase([given, surname].filter(Boolean).join(' '));
+}
+
+function licSaludo(card) {
+  const nombre = licGreetingName(card.owner);
+  if (!nombre) return 'Estimado equipo,';
+  const female = /a$/i.test(nombre.split(/\s+/)[0]);
+  return `${female ? 'Estimada' : 'Estimado'} ${nombre},`;
+}
+
+function licMailSubject(card) {
+  return `Aviso de próximo vencimiento y gestión de renovación de licencia – ${String(card.name || '').trim()}`;
+}
+
+function licMailBodyHtml(card) {
+  const saludo = licSaludo(card);
   const vence = card.expiry ? fmtNumeric(card.expiry) : '(fecha por definir)';
-  return `${saludo}
-
-Le notificamos que el certificado digital ${certTitle(card)} asignado a su servicio/plataforma se encuentra próximo a vencer el ${vence}
-
-Con la finalidad de evitar la caída de servicios, errores de seguridad en las aplicaciones o interrupciones operativas, necesitamos confirmar si se procederá con su renovación:
-
-• En caso de SÍ requerir la renovación: Por favor responder a este correo confirmando la continuidad del certificado e indicando si se mantienen las mismas características técnicas (tipo de certificado, vigencia de 1 año).
-• En caso de NO requerir la renovación: Le solicitamos responder confirmando que el servicio ya no se encuentra operativo o que no requiere el certificado, a fin de darlo de baja y actualizar nuestro inventario de activos.
-
-Quedamos a la espera de su pronta confirmación para proceder según corresponda.
-
-Saludos cordiales,
-
-Administrador de Licencias Chinalco`;
+  const software = String(card.name || '').trim();
+  return `<div style="${MAIL_FONT}">
+<p style="margin: 0 0 12px;"><strong>${esc(saludo)}</strong></p>
+<p style="margin: 0 0 12px;">Le notificamos que la licencia de software <strong>${esc(software)}</strong> asignada a su área se encuentra próxima a vencer el <strong>${esc(vence)}</strong>.</p>
+<p style="margin: 0 0 12px;">Con la finalidad de evitar la interrupción del servicio o costes adicionales por reactivación tardía, el proceso de renovación debe iniciarse con anticipación.</p>
+<p style="margin: 0 0 6px;"><strong>En caso de requerir la renovación:</strong></p>
+<p style="margin: 0 0 12px;">Por favor complete el archivo adjunto (Formato de Sustento de Necesidad de Licencias). Es indispensable que el documento nos sea devuelto debidamente rellenado y cuente con las firmas respectivas de "Usuario Solicitante" y "Gerencia Solicitante".</p>
+<p style="margin: 0 0 12px;">Tenga en cuenta que la gestión administrativa (cotización, renovación, emisión de Orden de Servicio y HES) toma aproximadamente 30 días, por lo que le solicitamos enviar su requerimiento a la mayor brevedad.</p>
+<p style="margin: 0 0 6px;"><strong>En caso de NO requerir la renovación:</strong></p>
+<p style="margin: 0 0 12px;">Le solicitamos responder a este correo confirmando que no se renovará el software, a fin de proceder con el desaprovisionamiento y actualizar la bitácora de licencias.</p>
+<p style="margin: 0 0 12px;">Quedamos a la espera de su respuesta.</p>
+<p style="margin: 0 0 4px;"><strong>Saludos,</strong></p>
+<p style="margin: 0;"><strong>Administrador de Licencias Chinalco</strong></p>
+</div>`;
 }
 
 async function copyText(text) {
@@ -1545,13 +1576,18 @@ async function copyRich(html, text) {
 }
 
 function openMailDialog(card) {
+  const isSsl = activeFlow === 'ssl';
+  const subject = isSsl ? sslMailSubject(card) : licMailSubject(card);
+  const bodyHtml = isSsl ? sslMailBodyHtml(card) : licMailBodyHtml(card);
+  const label = isSsl ? certTitle(card) : String(card.name || '').trim();
+  const owner = card.owner ? (isSsl ? ownerDisplay(card.owner) : licGreetingName(card.owner)) : 'Sin owner';
   const dialog = $('#dialog');
   dialog.innerHTML = `
     <div class="dialog-head">
       <div>
         <div class="dlg-eyebrow">CORREO DE AVISO</div>
         <h2 id="dlg-title">Redactar correo de aviso</h2>
-        <p>${esc(certTitle(card))} · ${esc(card.owner ? ownerDisplay(card.owner) : 'Sin owner')}</p>
+        <p>${esc(label)} · ${esc(owner)}</p>
       </div>
       <button type="button" class="x" data-close aria-label="Cerrar">×</button>
     </div>
@@ -1559,13 +1595,13 @@ function openMailDialog(card) {
       <div class="field">
         <label for="mail-subject">Asunto</label>
         <div class="mail-subject-row">
-          <input id="mail-subject" type="text" value="${esc(mailSubject(card))}" autocomplete="off" />
+          <input id="mail-subject" type="text" value="${esc(subject)}" autocomplete="off" />
           <button type="button" class="btn ghost" id="mail-copy-subject">Copiar</button>
         </div>
       </div>
       <div class="field">
         <label for="mail-body">Texto del correo</label>
-        <div id="mail-body" class="mail-preview" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto del correo">${mailBodyHtml(card)}</div>
+        <div id="mail-body" class="mail-preview" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto del correo">${bodyHtml}</div>
       </div>
     </div>
     <div class="dlg-foot">
@@ -1579,10 +1615,10 @@ function openMailDialog(card) {
   $('#scrim').classList.remove('hidden');
   dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
 
-  const subject = dialog.querySelector('#mail-subject');
+  const subjectInput = dialog.querySelector('#mail-subject');
   const body = dialog.querySelector('#mail-body');
   dialog.querySelector('#mail-copy-subject').addEventListener('click', async () => {
-    const ok = await copyText(subject.value);
+    const ok = await copyText(subjectInput.value);
     showToast(ok ? 'Asunto copiado' : 'No se pudo copiar; selecciona el asunto y usa Ctrl+C');
   });
   dialog.querySelector('#mail-copy').addEventListener('click', async () => {
