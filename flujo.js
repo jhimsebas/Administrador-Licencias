@@ -833,9 +833,8 @@ function renderChrome() {
   $('#list-btn').title = ssl
     ? 'Ver los certificados del mes con su etapa, paso siguiente y vencimiento'
     : 'Ver las licencias del mes con su etapa, paso siguiente y vencimiento';
-  $('#proc-btn').title = ssl
-    ? 'Ver el procedimiento de renovación de certificados SSL'
-    : 'Ver el procedimiento de renovación de licencias';
+  $('#proc-btn').title = 'Ver el procedimiento de renovación de licencias';
+  $('#proc-btn').style.display = ssl ? 'none' : '';
   document.querySelectorAll('.flow-tab').forEach((btn) => {
     const on = btn.dataset.flow === activeFlow;
     btn.classList.toggle('active', on);
@@ -1631,211 +1630,71 @@ function openMailDialog(card) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Procedimiento de renovación                                         */
+/* Procedimiento de renovación de licencias de software                */
 /* ------------------------------------------------------------------ */
-const PROCEDURES = {
-  software: {
-    title: 'Renovación de licencias de software',
-    subtitle: '12 pasos · de la detección del vencimiento a la factura',
-    foot: 'Los 12 pasos corresponden, en orden, a las columnas del tablero.',
-    facts: [
-      ['Filtro', 'Licencias que vencen dentro de los próximos 60 días'],
-      ['Anticipación', 'Iniciar la gestión con 30 días como mínimo'],
-      ['Duración', '≈ 30 días entre cotización, OC, conformidad y HES']
-    ],
-    roles: [
-      'TICA · Administrador de Licencias',
-      'Key User · usuario solicitante',
-      'Alejandra Arias Bustamante · SOLPED y HES',
-      'Sammy Rodríguez · Cotización y OC / OS',
-      'Alexander Espinoza · Firma de conformidad'
-    ],
-    phases: [
-      {
-        name: 'Preparación',
-        steps: [
-          { stage: 'inicio', title: 'Filtrar las licencias próximas a vencer', role: 'Administrador de Licencias (TICA)',
-            desc: 'Revisar el inventario y filtrar las licencias cuya expiración esté dentro de los próximos 60 días. La gestión de la renovación debe iniciarse con al menos 30 días de anticipación.',
-            tip: 'Cada licencia identificada se registra en el tablero y permanece en Inicio hasta que se envía el aviso.' }
-        ]
-      },
-      {
-        name: 'Aviso y sustento',
-        steps: [
-          { stage: 'aviso', title: 'Enviar el aviso de vencimiento al key user', role: 'Administrador de Licencias (TICA)',
-            desc: 'Enviar el correo al key user indicando el nombre del software y la fecha de vencimiento, y adjuntando el Formato de Sustento de Necesidad de Licencias. Al enviarlo, la tarjeta pasa a Correo de aviso.',
-            tip: 'El botón ✉ de las tarjetas en Inicio redacta este correo con el nombre y la fecha listos para copiar.' },
-          { stage: 'documento', title: 'Recibir el formato firmado y autorizado', role: 'Key User',
-            desc: 'El key user completa el formato y lo devuelve firmado por el Usuario Solicitante y la Gerencia Solicitante. Revisar que esté completo y con las firmas respectivas antes de continuar.',
-            tip: 'Sin el sustento firmado no se puede solicitar la SOLPED.' }
-        ]
-      },
-      {
-        name: 'Abastecimiento',
-        steps: [
-          { stage: 'solped', title: 'Solicitar y generar la SOLPED en SAP', role: 'TICA → Alejandra Arias Bustamante',
-            desc: 'Comunicar a Alejandra Arias Bustamante para la generación de la SOLPED, adjuntando el formato firmado. Ella genera la SOLPED en SAP y, una vez aprobada, avisa a Sammy Rodríguez para la cotización.' },
-          { stage: 'cotizacion', title: 'Realizar la cotización', role: 'Sammy Rodríguez',
-            desc: 'Solicitar y evaluar la cotización del proveedor: alcance, precio y vigencia de la licencia.' },
-          { stage: 'oc', title: 'Emitir la OC / OS en SAP', role: 'Sammy Rodríguez · Compras',
-            desc: 'Con la cotización conforme se emite la Orden de Compra o de Servicio en SAP.' }
-        ]
-      },
-      {
-        name: 'Entrega e instalación',
-        steps: [
-          { stage: 'certificado', title: 'Recibir el certificado de licencia', role: 'Proveedor · TICA',
-            desc: 'El proveedor entrega la licencia o certificado a nombre de Chinalco. Se verifican el software, la vigencia y las características contratadas.' },
-          { stage: 'instalacion', title: 'Confirmar la instalación con el key user', role: 'TICA · Key User',
-            desc: 'Coordinar la instalación o activación de la licencia y confirmar que el software quedó operativo para el área usuaria.' }
-        ]
-      },
-      {
-        name: 'Conformidad, HES y factura',
-        steps: [
-          { stage: 'conformidad', title: 'Generar la conformidad', role: 'Alejandra Arias Bustamante · TICA',
-            desc: 'Elaborar el documento de conformidad por la licencia recibida, indicando el servicio, la orden y la fecha.' },
-          { stage: 'conformidad_firmada', title: 'Firma de la conformidad', role: 'Alexander Espinoza · Supervisor TICA',
-            desc: 'Revisar y firmar la conformidad. Archivar la conformidad firmada como sustento de la HES.' },
-          { stage: 'hes', title: 'Generar la HES en SAP', role: 'Alejandra Arias Bustamante',
-            desc: 'Generar la Hoja de Entrada de Servicio (HES) en SAP con la conformidad firmada.' },
-          { stage: 'factura', title: 'Registrar la factura y cerrar', role: 'TICA · Finanzas',
-            desc: 'Registrar la factura en SAP y cerrar la tarjeta cuando la licencia quede renovada y vigente para el nuevo periodo.',
-            tip: 'Una tarjeta en Factura indica que el proceso está cerrado.' }
-        ]
-      }
-    ]
-  },
-  ssl: {
-    title: 'Renovación de certificados SSL',
-    subtitle: '7 pasos · del aviso de vencimiento a la instalación en el servidor',
-    foot: 'Los 7 pasos corresponden, en orden, a las columnas del tablero.',
-    facts: [
-      ['Filtro', 'Certificados que vencen dentro de los próximos 60 días'],
-      ['Anticipación', 'Iniciar la gestión con 30 días como mínimo'],
-      ['Duración', 'Pago y emisión del certificado según el emisor']
-    ],
-    roles: [
-      'TICA · Administrador de Licencias',
-      'Owner del certificado',
-      'Emisor / CA',
-      'TICA · Compras y Finanzas'
-    ],
-    phases: [
-      {
-        name: 'Aviso y confirmación',
-        steps: [
-          { stage: 'inicio', title: 'Filtrar los certificados próximos a vencer', role: 'Administrador de Licencias (TICA)',
-            desc: 'Revisar el inventario de certificados y priorizar los que vencen dentro de los próximos 60 días. La gestión debe iniciarse con al menos 30 días de anticipación.' },
-          { stage: 'aviso', title: 'Enviar el aviso al owner del certificado', role: 'Administrador de Licencias (TICA)',
-            desc: 'Enviar el correo indicando el nombre del certificado y la fecha de vencimiento, y consultando si se renovará.',
-            tip: 'El botón ✉ de las tarjetas en Inicio redacta este correo listo para copiar.' },
-          { stage: 'confirmacion', title: 'Recibir la confirmación de renovación', role: 'Owner del certificado',
-            desc: 'El owner responde confirmando si se renueva y si se mantienen las características técnicas, o si ya no se requiere; en ese caso se da de baja en el inventario de activos.' }
-        ]
-      },
-      {
-        name: 'Compra y emisión',
-        steps: [
-          { stage: 'precio', title: 'Averiguar precio', role: 'TICA · Compras',
-            desc: 'Solicitar la cotización al emisor del certificado y evaluar la mejor opción.' },
-          { stage: 'pago', title: 'Gestionar el pago', role: 'TICA · Finanzas',
-            desc: 'Generar la solicitud u orden y realizar el pago correspondiente.' },
-          { stage: 'emision', title: 'Emitir el certificado', role: 'Emisor / CA',
-            desc: 'El emisor emite el nuevo certificado; se verifican el dominio, la vigencia y la cadena de confianza.' }
-        ]
-      },
-      {
-        name: 'Instalación',
-        steps: [
-          { stage: 'instalacion', title: 'Instalar en el servidor y validar', role: 'TICA · Owner técnico',
-            desc: 'Instalar el certificado en el servidor, validar que el servicio quede operativo y cerrar la tarjeta.',
-            tip: 'El proceso termina cuando el certificado instalado está vigente y sin alertas.' }
-        ]
-      }
-    ]
-  }
-};
+const PROCEDURE_TITLE = 'Renovación de licencias de software';
 
-function procedureHtml(id) {
-  const p = PROCEDURES[id];
-  const stages = id === 'ssl' ? SSL_STAGES : SOFTWARE_STAGES;
-  let n = 0;
-  const phases = p.phases.map((ph, pi) => {
-    const steps = ph.steps.map((st) => {
-      n += 1;
-      const stage = stages.find((s) => s.id === st.stage) || { n: '', c: '#7d93a3' };
-      return `
-        <li class="proc-step" style="--pc:${stage.c}">
-          <span class="proc-num">${n}</span>
-          <div class="proc-card">
-            <div class="proc-head">
-              <h4>${esc(st.title)}</h4>
-              <span class="proc-stage"><i style="background:${stage.c}"></i>${esc(stage.n)}</span>
-            </div>
-            <p>${esc(st.desc)}</p>
-            ${st.tip ? `<p class="proc-tip"><b>En el tablero:</b> ${esc(st.tip)}</p>` : ''}
-            <div class="proc-resp"><span>Responsable</span>${esc(st.role)}</div>
-          </div>
-        </li>`;
-    }).join('');
-    return `
-      <section class="proc-phase">
-        <h3 class="proc-phase-title"><span class="proc-phase-n">Fase ${pi + 1}</span>${esc(ph.name)}</h3>
-        <ol class="proc-steps">${steps}</ol>
-      </section>`;
-  }).join('');
-  return `
-    <div class="proc-facts">
-      ${p.facts.map(([k, v]) => `<div class="proc-fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
-    </div>
-    <div class="proc-roles">
-      <span class="proc-roles-title">Responsables</span>
-      ${p.roles.map((r) => `<span class="proc-role-chip">${esc(r)}</span>`).join('')}
-    </div>
-    ${phases}`;
-}
+const PROCEDURE_TEXT = `PROCEDIMIENTO DE RENOVACIÓN DE LICENCIAS DE SOFTWARE
 
-function openProcedureDialog(flowId) {
+1. Filtrar las licencias próximas a vencer.
+   Filtrar las licencias cuya expiración se encuentre dentro de los próximos 60 días. La gestión de la renovación se debe iniciar con al menos 30 días de anticipación.
+
+2. Enviar el aviso de próximo vencimiento al key user.
+   Enviar el correo de aviso al key user indicando el nombre del software y la fecha de vencimiento, y adjuntando el Formato de Sustento de Necesidad de Licencias.
+
+3. Recibir el documento firmado y autorizado.
+   El key user devuelve el Formato de Sustento firmado y autorizado por el Usuario Solicitante y la Gerencia Solicitante.
+
+4. Solicitar la generación de la SOLPED.
+   Comunicar a Alejandra Arias Bustamante para la generación de la SOLPED, adjuntando el documento firmado.
+
+5. Generar la SOLPED y avisar a Sammy Rodríguez.
+   Alejandra Arias Bustamante genera la SOLPED en SAP y, una vez aprobada, avisa a Sammy Rodríguez para la continuidad de la cotización.
+
+6. Realizar la cotización y generar la OC.
+   Sammy Rodríguez realiza la cotización con el proveedor y se genera la Orden de Compra (OC).
+
+7. Generar conformidad de servicio.
+   a. Por medio de un email, coordinar con el proveedor la emisión de la nueva licencia para el periodo, que será adjuntada como evidencia.
+   b. Enviar la conformidad a Proyectos TICA, adjuntando la evidencia, para generar la HES.
+
+8. Generar la HES (Hoja de Entrega de Servicios).
+   a. Asegurar que el proveedor acuse recibo de confirmación.
+
+9. Presentación de factura de proveedor.
+   a. Registro de factura y sustentos en el Portal de Gestión de Pagos Proveedores (MCP).
+
+10. Pago de factura.
+    Realizar el seguimiento del pago hasta confirmar la cancelación de la factura y dar por concluida la renovación de la licencia.`;
+
+function openProcedureDialog() {
   const dialog = $('#dialog');
   dialog.innerHTML = `
     <div class="dialog-head">
       <div>
         <div class="dlg-eyebrow">PROCEDIMIENTO</div>
-        <h2 id="dlg-title">Renovación</h2>
-        <p id="proc-sub"></p>
+        <h2 id="dlg-title">${esc(PROCEDURE_TITLE)}</h2>
+        <p>Documento de texto · listo para copiar y pegar en Word</p>
       </div>
       <button type="button" class="x" data-close aria-label="Cerrar">×</button>
     </div>
-    <div class="proc-tabs" role="tablist" aria-label="Flujo">
-      <button type="button" class="proc-tab" data-proc="software" role="tab">Licencias software</button>
-      <button type="button" class="proc-tab" data-proc="ssl" role="tab">Certificados SSL</button>
+    <div class="proc-scroll">
+      <div class="proc-sheet" id="proc-sheet">${esc(PROCEDURE_TEXT)}</div>
     </div>
-    <div class="proc-scroll" id="proc-content"></div>
     <div class="dlg-foot">
-      <span class="list-foot" id="proc-foot"></span>
-      <div class="right"><button type="button" class="btn ghost" data-close>Cerrar</button></div>
+      <span class="list-foot">Copia el texto y pégalo en un documento de Word.</span>
+      <div class="right">
+        <button type="button" class="btn ghost" data-close>Cerrar</button>
+        <button type="button" class="btn primary" id="proc-copy">Copiar texto</button>
+      </div>
     </div>`;
   dialog.classList.add('wide');
   $('#scrim').classList.remove('hidden');
   dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
-
-  const renderTab = (id) => {
-    const p = PROCEDURES[id];
-    dialog.querySelector('#dlg-title').textContent = p.title;
-    dialog.querySelector('#proc-sub').textContent = p.subtitle;
-    dialog.querySelector('#proc-foot').textContent = p.foot;
-    dialog.querySelectorAll('.proc-tab').forEach((t) => {
-      const on = t.dataset.proc === id;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-selected', String(on));
-    });
-    const content = dialog.querySelector('#proc-content');
-    content.innerHTML = procedureHtml(id);
-    content.scrollTop = 0;
-  };
-  dialog.querySelectorAll('.proc-tab').forEach((t) => t.addEventListener('click', () => renderTab(t.dataset.proc)));
-  renderTab(flowId === 'ssl' ? 'ssl' : 'software');
+  dialog.querySelector('#proc-copy').addEventListener('click', async () => {
+    const ok = await copyText(PROCEDURE_TEXT);
+    showToast(ok ? 'Procedimiento copiado' : 'No se pudo copiar; selecciona el texto y usa Ctrl+C');
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1933,7 +1792,7 @@ $('#q').addEventListener('input', renderBoard);
 $('#owner-filter').addEventListener('change', renderBoard);
 $('#new-btn').addEventListener('click', () => openDialog(null));
 $('#list-btn').addEventListener('click', openStageList);
-$('#proc-btn').addEventListener('click', () => openProcedureDialog(activeFlow));
+$('#proc-btn').addEventListener('click', () => openProcedureDialog());
 $('#export-btn').addEventListener('click', exportData);
 $('#import-input').addEventListener('change', (e) => {
   const file = e.target.files && e.target.files[0];
