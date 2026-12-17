@@ -11,6 +11,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
   - Encabezado por año y mes, arrastrar y soltar tarjetas, botones ‹ › para avanzar/retroceder y edición completa desde el detalle.
   - Alta de licencias o certificados en cualquier etapa, filtros por texto y owner, exportación/importación JSON y restauración de datos.
   - Botón **Listado**: muestra cada software/certificado del mes con su etapa actual, el paso siguiente y la fecha de vencimiento.
+  - Botón **Procedimiento**: muestra el paso a paso de la renovación (pestañas Licencias software / Certificados SSL) organizado en fases, con el filtro de 60 días, la anticipación mínima de 30 días, la duración estimada, los responsables y la etapa del tablero que corresponde a cada paso.
   - En las tarjetas que están en la etapa **Inicio** (certificados SSL y licencias), el botón **✉** redacta el correo de aviso. Trae el **asunto** listo para copiar y el texto con formato (negritas y viñetas) que se conserva al pegar en Outlook o Gmail:
     - Certificados SSL: `Aviso de próximo vencimiento y gestión de renovación de certificado - <certificado>`, con el nombre del certificado, la fecha de vencimiento y el primer nombre del owner.
     - Licencias: `Aviso de próximo vencimiento y gestión de renovación de licencia – <software>`, con el nombre del software, la fecha de vencimiento y el nombre del owner (p. ej. `ROSALES REYES ANA` → `Estimada Ana Rosales`).
