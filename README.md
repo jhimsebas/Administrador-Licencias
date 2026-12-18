@@ -15,6 +15,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
   - En las tarjetas que están en la etapa **Inicio** (certificados SSL y licencias), el botón **✉** redacta el correo de aviso. Trae el **asunto** listo para copiar y el texto con formato (negritas y viñetas) que se conserva al pegar en Outlook o Gmail:
     - Certificados SSL: `Aviso de próximo vencimiento y gestión de renovación de certificado - <certificado>`, con el nombre del certificado, la fecha de vencimiento y el primer nombre del owner.
     - Licencias: `Aviso de próximo vencimiento y gestión de renovación de licencia – <software>`, con el nombre del software, la fecha de vencimiento y el nombre del owner (p. ej. `ROSALES REYES ANA` → `Estimada Ana Rosales`).
+  - En las tarjetas que están en la etapa **Correo de aviso** (certificados SSL y licencias), el botón de burbuja redacta un mensaje breve listo para copiar y enviar por **Microsoft Teams**: saluda al owner por su nombre con el saludo según la hora, indica el software o certificado y su fecha de vencimiento, y pide confirmar la renovación o su no renovación. El texto se puede editar antes de copiarlo.
   - El CSS y los JS se cargan con un parámetro de versión (`?v=fecha`) para que una publicación nueva no se vea con archivos viejos en caché.
 - **`seguimiento.html`** — Vista de seguimiento en tabla (referencia anterior).
 - **`server.js`** — Servidor Node/Express opcional y endpoint de diagnóstico `/api/sql-check`.

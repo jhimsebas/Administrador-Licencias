@@ -933,6 +933,7 @@ function cardHTML(card) {
         <span class="area" title="${esc(card.area || '')}">${esc(card.area || 'Sin área')}</span>
         <span class="card-tools">
           ${card.stage === 'inicio' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
+          ${card.stage === 'aviso' ? `<button type="button" class="team-btn" data-team="${esc(card.id)}" title="Mensaje de seguimiento para Teams" aria-label="Redactar mensaje para Teams sobre ${esc(card.name)}"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false"><path d="M2 2.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6.4L3 14v-2.5H2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>` : ''}
           <span class="arrows">
             <button type="button" data-prev title="Etapa anterior" ${index === 0 ? 'disabled' : ''}>‹</button>
             <button type="button" data-next title="Etapa siguiente" ${index === STAGES.length - 1 ? 'disabled' : ''}>›</button>
@@ -1023,6 +1024,12 @@ function bindCards() {
       e.stopPropagation();
       const card = state.cards.find((c) => c.id === el.dataset.id);
       if (card) openMailDialog(card);
+    });
+    const team = el.querySelector('[data-team]');
+    if (team) team.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const card = state.cards.find((c) => c.id === el.dataset.id);
+      if (card) openTeamDialog(card);
     });
     if (prev) prev.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1626,6 +1633,92 @@ function openMailDialog(card) {
   dialog.querySelector('#mail-copy').addEventListener('click', async () => {
     const ok = await copyRich(body.innerHTML, body.innerText);
     showToast(ok ? 'Texto copiado' : 'No se pudo copiar; selecciona el texto y usa Ctrl+C');
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Mensaje de seguimiento para Teams                                   */
+/* ------------------------------------------------------------------ */
+function teamTimeGreeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'buenos días';
+  if (h < 19) return 'buenas tardes';
+  return 'buenas noches';
+}
+
+function teamFirstName(card, isSsl) {
+  if (isSsl) return firstName(card.owner);
+  const text = String(card.owner || '').trim();
+  if (!text) return '';
+  if (text.includes(',')) {
+    const [, names] = text.split(',');
+    const given = names.trim().split(/\s+/)[0] || '';
+    return titleCase(given);
+  }
+  const parts = text.split(/\s+/).filter(Boolean);
+  const allCaps = text === text.toLocaleUpperCase('es');
+  return titleCase((allCaps ? parts[parts.length - 1] : parts[0]) || '');
+}
+
+function teamMessage(card, isSsl) {
+  const nombre = teamFirstName(card, isSsl);
+  const saludo = `${nombre ? `Hola ${nombre}` : 'Hola equipo'}, ${teamTimeGreeting()},`;
+  const vence = card.expiry ? ` (vence el ${fmtNumeric(card.expiry)})` : '';
+  if (isSsl) {
+    return `${saludo}
+
+Hace un tiempo te enviamos un correo sobre el próximo vencimiento del certificado SSL ${certTitle(card)}${vence}.
+
+Por favor, confírmanos si se renovará y si se mantienen las mismas características técnicas del certificado. En caso de no renovación, agradecemos confirmarlo respondiendo al correo.
+
+Gracias.`;
+  }
+  return `${saludo}
+
+Hace un tiempo te enviamos un correo sobre el próximo vencimiento de la licencia de software ${String(card.name || '').trim()}${vence}.
+
+Por favor, confírmanos si se renovará completando y firmando el Formato de Sustento de Necesidad de Licencias. En caso de no renovación, agradecemos confirmarlo respondiendo al correo.
+
+Gracias.`;
+}
+
+function openTeamDialog(card) {
+  const isSsl = activeFlow === 'ssl';
+  const message = teamMessage(card, isSsl);
+  const label = isSsl ? certTitle(card) : String(card.name || '').trim();
+  const owner = card.owner ? (isSsl ? ownerDisplay(card.owner) : licGreetingName(card.owner)) : 'Sin owner';
+  const dialog = $('#dialog');
+  dialog.innerHTML = `
+    <div class="dialog-head">
+      <div>
+        <div class="dlg-eyebrow">MENSAJE PARA TEAMS</div>
+        <h2 id="dlg-title">Seguimiento por Teams</h2>
+        <p>${esc(label)} · ${esc(owner)}</p>
+      </div>
+      <button type="button" class="x" data-close aria-label="Cerrar">×</button>
+    </div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="team-text">Mensaje</label>
+        <textarea id="team-text" class="team-text" rows="8">${esc(message)}</textarea>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <span class="list-foot">Puedes editar el mensaje antes de copiarlo.</span>
+      <div class="right">
+        <button type="button" class="btn ghost" data-close>Cerrar</button>
+        <button type="button" class="btn primary" id="team-copy">Copiar mensaje</button>
+      </div>
+    </div>`;
+  dialog.classList.add('wide');
+  $('#scrim').classList.remove('hidden');
+  dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
+  const area = dialog.querySelector('#team-text');
+  area.focus();
+  dialog.querySelector('#team-copy').addEventListener('click', async () => {
+    const ok = await copyText(area.value);
+    showToast(ok ? 'Mensaje copiado' : 'No se pudo copiar; selecciona el mensaje y usa Ctrl+C');
+    if (ok) area.focus();
   });
 }
 

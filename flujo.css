@@ -544,6 +544,27 @@ button { cursor: pointer; }
   padding: 0;
 }
 .mail-btn:hover { background: #d9ebf5; color: #145a7a; border-color: #a9cde0; }
+.team-btn {
+  width: 20px; height: 20px;
+  border: 1px solid #d3d5ed;
+  background: #eeeffa;
+  border-radius: 5px;
+  color: #4b53bc;
+  line-height: 1;
+  display: grid; place-items: center;
+  padding: 0;
+}
+.team-btn:hover { background: #e0e2f6; color: #373e9b; border-color: #b8bbe3; }
+.team-btn svg { display: block; }
+.field textarea.team-text {
+  min-height: 220px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  border-color: #d5e2ea;
+  color: #1f2f3a;
+  font: 13px/1.6 'DM Sans', system-ui, sans-serif;
+  resize: vertical;
+}
 .mail-subject-row { display: flex; gap: 7px; align-items: stretch; }
 .mail-subject-row input { flex: 1; min-width: 0; }
 .mail-subject-row .btn { flex-shrink: 0; }
