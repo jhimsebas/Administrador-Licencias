@@ -1336,6 +1336,28 @@ function openDialog(cardId, presetStage) {
     render();
     showToast(isEdit ? 'Cambios guardados' : (ssl ? 'Certificado registrado en el flujo' : 'Licencia registrada en el flujo'));
 
+    // Las licencias de software del tablero están vinculadas con el inventario
+    // compartido en Firestore (boards/inventario): solo se envían los campos
+    // que realmente cambiaron en el tablero.
+    if (!ssl && window.LicenseSync && window.LicenseSync.syncInventoryFromCard) {
+      const patch = inventoryPatchFor(previous, target, !isEdit);
+      if (patch && (isEdit ? Object.keys(patch).length > 0 : true)) {
+        const flowAtSave = activeFlow;
+        window.LicenseSync.syncInventoryFromCard(target, patch, previous).then((invId) => {
+          if (invId == null) return;
+          if (String(target.inventoryId == null ? '' : target.inventoryId) !== String(invId)) {
+            target.inventoryId = invId;
+            if (activeFlow === flowAtSave && state.cards.includes(target)) save();
+          }
+          if (activeFlow === flowAtSave) {
+            showToast(isEdit ? 'Cambios guardados · Inventario actualizado' : 'Licencia registrada · Inventario actualizado');
+          }
+        }).catch((error) => {
+          console.error('No se pudo actualizar el inventario:', error);
+        });
+      }
+    }
+
     if (target.period !== periodKey(state.period)) {
       const [year, month] = target.period.split('-');
       showToast(`Guardada en ${MONTHS[Number(month) - 1]} ${year}`);
@@ -1362,6 +1384,45 @@ function hasChanges(before, after) {
     'manufacturer', 'invCode', 'quantity', 'licenseType', 'version', 'status', 'leadTime',
     'acquisition', 'activation', 'priceMN', 'priceME', 'assignmentType', 'usage', 'description'];
   return keys.some((k) => String(before[k] == null ? '' : before[k]) !== String(after[k] == null ? '' : after[k]));
+}
+
+/*
+ * Campos del tablero que se replican al inventario compartido.
+ * En una edición solo se envían los que cambiaron; en una tarjeta nueva
+ * solo se replica el key user / área para no pisar datos de la vista SQL.
+ */
+function inventoryPatchFor(previous, target, isNew) {
+  if (activeFlow !== 'software') return null;
+  const patch = {};
+  if (isNew) {
+    if (target.owner || target.area) patch.owners = true;
+    return patch;
+  }
+  const map = {
+    owner: 'owners',
+    area: 'owners',
+    name: 'name',
+    expiry: 'expiry',
+    vendor: 'vendor',
+    manufacturer: 'maker',
+    invCode: 'inv',
+    quantity: 'qty',
+    licenseType: 'type',
+    assignmentType: 'assign',
+    priority: 'crit',
+    status: 'stage',
+    priceME: 'priceME',
+    priceMN: 'priceMN',
+    activation: 'activation'
+  };
+  Object.keys(map).forEach((key) => {
+    const before = previous ? previous[key] : undefined;
+    const after = target[key];
+    if (String(before == null ? '' : before) !== String(after == null ? '' : after)) {
+      patch[map[key]] = true;
+    }
+  });
+  return Object.keys(patch).length ? patch : null;
 }
 
 function nextId() {

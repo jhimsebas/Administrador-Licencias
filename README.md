@@ -17,11 +17,12 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
     - Licencias: `Aviso de próximo vencimiento y gestión de renovación de licencia – <software>`, con el nombre del software, la fecha de vencimiento y el nombre del owner (p. ej. `ROSALES REYES ANA` → `Estimada Ana Rosales`).
   - En las tarjetas que están en la etapa **Correo de aviso** (certificados SSL y licencias), el botón de burbuja redacta un mensaje breve listo para copiar y enviar por **Microsoft Teams**: saluda al owner por su nombre con el saludo según la hora, indica el software o certificado y su fecha de vencimiento, y pide confirmar la renovación o su no renovación. El texto se puede editar antes de copiarlo.
   - El CSS y los JS se cargan con un parámetro de versión (`?v=fecha`) para que una publicación nueva no se vea con archivos viejos en caché.
-- **`inventario.html`** — Reporte consolidado de solo lectura con el listado total de licencias (referencia tipo Power BI).
+- **`inventario.html`** — Reporte consolidado conectado a la base compartida (referencia tipo Power BI).
   - KPIs (total, activas, por vencer ≤ 30 / 31–90 días, vencidas y precio ME), semáforo de vencimientos en dona, vencimientos por mes, distribución por etapa del requerimiento y áreas con más licencias.
-  - Tabla de 368 licencias consolidadas a partir de los 389 registros de la vista `dbo.vwLILicenciasRegistradas` (una fila por `inLicencia`, con todos sus key users/áreas), búsqueda sin tildes, filtros por estado, etapa, criticidad, área, tipo y semáforo, orden por columna, paginación, ficha de detalle al hacer clic y exportación a CSV.
-  - Los datos están en `inventario-data.js`, generado desde el CSV de la vista SQL con `python tools/generar_inventario.py [ruta/al/licencias.csv]`. Al actualizar la vista en SSMS, exportar de nuevo el CSV, correr el script y publicar.
-  - No modifica el tablero ni Firestore: es una vista informativa. Las fechas placeholder de la BD (1900, 2050, 2099, 2100) se muestran como “Sin fecha / perpetua”.
+  - Tabla de 368 licencias consolidadas (una fila por `inLicencia`, con todos sus key users/áreas), búsqueda sin tildes, filtros por estado, etapa, criticidad, área, tipo y semáforo, orden por columna, paginación, ficha de detalle al hacer clic y exportación a CSV.
+  - Los datos viven en **Firestore (`boards/inventario`)** y la página se suscribe en tiempo real: si otra persona edita una tarjeta en el tablero, el inventario se actualiza solo (con respaldo local en `localStorage` si se cae la conexión).
+  - Las tarjetas de software del tablero quedan vinculadas a su licencia del inventario (`inventoryId`). Al guardar una tarjeta se replican al inventario los campos editados: key user/área, nombre, vencimiento, proveedor, fabricante, código de inventario, cantidad, tipo de licencia, tipo de asignación, criticidad, estado, precios y fecha de activación. En licencias con varios key users se actualiza solo el que corresponde a la tarjeta y se conservan los demás.
+  - Ya no depende del CSV ni de un archivo estático. El CSV solo se usó para la carga inicial y, si alguna vez se necesita reemplazar todo el inventario desde una exportación de SQL, está `tools/generar_inventario.py` (ver más abajo). Las fechas placeholder de la BD (1900, 2050, 2099, 2100) se muestran como “Sin fecha / perpetua”.
 - **`seguimiento.html`** — Vista de seguimiento en tabla (referencia anterior).
 - **`server.js`** — Servidor Node/Express opcional y endpoint de diagnóstico `/api/sql-check`.
 
@@ -50,10 +51,26 @@ En el encabezado aparece el estado: *Solo este equipo*, *Conectando…*, *Guarda
 Detalles del modo compartido:
 
 - Las **tarjetas** (licencias y certificados) se comparten entre todos.
+- El **inventario consolidado** también se comparte: vive en el documento `boards/inventario` y el tablero lo actualiza al guardar tarjetas de licencias de software.
 - El **mes que estás viendo** es personal de cada navegador: no cambia la vista de los demás.
-- Se guarda un documento por flujo (`boards/software` y `boards/ssl`) en Firestore.
+- Se guarda un documento por flujo (`boards/software`, `boards/ssl`) y uno para el inventario (`boards/inventario`) en Firestore.
 - Si dos personas editan al mismo tiempo, gana el último guardado (última escritura). Para un equipo pequeño es suficiente; si se necesita más control se puede pasar a un documento por licencia.
-- Límite práctico del documento: 1 MB de Firestore. Con el historial recortado a 40 eventos por tarjeta alcanza para cientos de licencias.
+- Límite práctico del documento: 1 MB de Firestore. Con el historial recortado a 40 eventos por tarjeta y las 368 licencias actuales (~370 KB en `boards/inventario`) hay margen; si el inventario crece mucho convendría dividirlo en subcolecciones.
+
+### Inventario: carga inicial o reemplazo desde SQL
+
+La operación normal ya no usa CSV: las ediciones del tablero se guardan directo en Firestore y se reflejan en `inventario.html`. Solo para una carga inicial (o si se quiere reemplazar todo el snapshot con una exportación nueva de SSMS) existe `tools/generar_inventario.py`:
+
+```bash
+# Solo genera un JSON de respaldo, sin tocar Firestore
+python tools/generar_inventario.py Dashboard/licencias.csv --output inventario.json
+
+# Sube/reemplaza boards/inventario en Firestore (lee apiKey/projectId de sync-config.js)
+python tools/generar_inventario.py Dashboard/licencias.csv
+python tools/generar_inventario.py Dashboard/licencias.csv --force
+```
+
+Sin `--force` el script se niega a reemplazar un `boards/inventario` existente para no borrar las ediciones hechas desde el tablero. Con `--force` el inventario completo vuelve a quedar como el CSV (incluidos los dueños/áreas que el CSV traiga); las tarjetas del tablero conservan su vínculo `inventoryId`.
 
 ## Activar el guardado compartido (gratis, ~5 minutos)
 
@@ -132,7 +149,7 @@ Subir al App Service, además de los archivos existentes:
 
 - `server.js` (incluye las rutas de la nueva página y de `sync.js`)
 - `flujo.html`, `flujo.css`, `flujo.js`
-- `inventario.html`, `inventario.css`, `inventario.js` e `inventario-data.js`
+- `inventario.html`, `inventario.css`, `inventario.js`
 - `acceso.js`, `sync.js` y `sync-config.js`
 - `index.html`, `seguimiento.html` y `styles.css`
 

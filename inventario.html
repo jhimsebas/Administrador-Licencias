@@ -43,21 +43,31 @@
       <div class="inv-hero-copy">
         <div class="eyebrow">REPORTE CONSOLIDADO · GESTIÓN DE LICENCIAS</div>
         <h1>Inventario de licencias de software</h1>
-        <p>Listado total de licencias registradas en <b>BD_TICALicencia</b> con estado, responsable, costo y vencimiento.</p>
+        <p>Listado total de licencias compartido en <b>Firestore</b>, con estado, key user, costo y vencimiento.</p>
         <div class="inv-hero-chips" id="inv-hero-chips"></div>
+        <div class="inv-sync-line" id="inv-sync-state"><i class="dot"></i><span id="inv-sync-text">Conectando con Firestore…</span></div>
       </div>
       <aside class="inv-hero-meta" aria-label="Origen de los datos">
-        <div><small>Vista SQL</small><b id="inv-src-view">dbo.vwLILicenciasRegistradas</b></div>
-        <div><small>Servidor</small><b id="inv-src-server">MCPCLDDBP01\CPRD01</b></div>
-        <div><small>Corte de datos</small><b id="inv-cutoff">—</b></div>
+        <div><small>Base de datos</small><b>Firestore · boards/inventario</b></div>
+        <div><small>Origen</small><b id="inv-src-view">dbo.vwLILicenciasRegistradas</b></div>
+        <div><small>Corte del snapshot</small><b id="inv-cutoff">—</b></div>
       </aside>
     </div>
   </section>
 
-  <main class="inv-main">
-    <section class="inv-kpis" id="inv-kpis" aria-label="Indicadores del inventario"></section>
+  <main class="inv-main" id="inv-main">
+    <section class="inv-state" id="inv-state">
+      <span class="spinner" aria-hidden="true"></span>
+      <div>
+        <b id="inv-state-title">Cargando inventario…</b>
+        <p id="inv-state-sub">Conectando con Firestore (boards/inventario)</p>
+      </div>
+      <button type="button" class="btn ghost hidden" id="inv-retry">Reintentar</button>
+    </section>
 
-    <section class="inv-charts" aria-label="Resumen gráfico del inventario">
+    <section class="inv-kpis hidden" id="inv-kpis" aria-label="Indicadores del inventario"></section>
+
+    <section class="inv-charts hidden" id="inv-charts" aria-label="Resumen gráfico del inventario">
       <article class="inv-panel">
         <header class="inv-panel-head">
           <div><h2>Semáforo de licencias</h2><p>Distribución por estado de vencimiento</p></div>
@@ -74,7 +84,7 @@
 
       <article class="inv-panel">
         <header class="inv-panel-head">
-          <div><h2>Etapa del requerimiento</h2><p>Estado de gestión registrado en la vista SQL</p></div>
+          <div><h2>Etapa del requerimiento</h2><p>Estado de gestión registrado en el requerimiento</p></div>
         </header>
         <div id="inv-req-bars"></div>
       </article>
@@ -87,7 +97,7 @@
       </article>
     </section>
 
-    <section class="inv-panel inv-listing" id="inv-listing" aria-label="Listado total de licencias">
+    <section class="inv-panel inv-listing hidden" id="inv-listing" aria-label="Listado total de licencias">
       <header class="inv-listing-head">
         <div>
           <h2>Listado total de licencias</h2>
@@ -157,8 +167,8 @@
     </section>
 
     <p class="inv-footnote">
-      <span>ⓘ</span> Datos de solo lectura tomados de <b>vwLILicenciasRegistradas</b>.
-      La gestión de cada renovación (etapas, correos, responsables) se realiza en el <a href="flujo.html">Flujo por etapas</a>.
+      <span>ⓘ</span> Datos compartidos en <b>Firestore</b> (<b>boards/inventario</b>) y actualizados en tiempo real.
+      Los cambios de key user, área, vencimiento, proveedor y criticidad que hagas en el <a href="flujo.html">Flujo por etapas</a> se reflejan aquí automáticamente.
       Las fechas placeholder de la BD (1900, 2050, 2099, 2100) se muestran como “Sin fecha / perpetua”.
     </p>
   </main>
@@ -171,7 +181,7 @@
   <script>
     (function () {
       var v = '?v=' + Math.round(new Date(document.lastModified).getTime() / 60000);
-      ['acceso.js', 'inventario-data.js', 'inventario.js'].forEach(function (src) {
+      ['acceso.js', 'sync-config.js', 'sync.js', 'inventario.js'].forEach(function (src) {
         document.write('<script src="' + src + v + '"><\/script>');
       });
     })();

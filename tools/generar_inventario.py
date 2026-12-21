@@ -1,24 +1,37 @@
 # -*- coding: utf-8 -*-
 """
-Genera inventario-data.js a partir de la exportacion CSV de
+Carga o reemplaza el inventario compartido en Firestore (boards/inventario)
+a partir de una exportacion CSV de
 BD_TICALicencia.dbo.vwLILicenciasRegistradas (SSMS: resultados -> Guardar como CSV).
 
-Uso:
-    python tools/generar_inventario.py [Dashboard/licencias.csv] [inventario-data.js]
+La aplicacion ya no usa un archivo estatico: el inventario vive en Firestore
+y el tablero actualiza alli los campos que se editan en las tarjetas. Este
+script sirve solo para la carga inicial o para reemplazar el snapshot completo
+desde una exportacion nueva de SQL.
 
-El CSV puede venir con o sin cabecera. Si no tiene cabecera se asume el orden
-de columnas de la consulta documentada en README.md. Las filas se consolidan
-por inLicencia: una licencia con varios KeyUser queda en una sola ficha con
-la lista de owners y areas.
+Uso:
+    python tools/generar_inventario.py [Dashboard/licencias.csv]
+    python tools/generar_inventario.py [csv] --force
+    python tools/generar_inventario.py [csv] --output inventario.json
+
+Sin --output escribe en Firestore usando apiKey/projectId de sync-config.js.
+Si el documento ya existe se niega a reemplazarlo salvo que se indique --force
+(eso sobrescribe las ediciones de key user/area hechas desde el tablero).
+El CSV puede venir con o sin cabecera. Las filas se consolidan por inLicencia:
+una licencia con varios KeyUser queda en una sola ficha con la lista de owners.
 """
 import csv
 import io
 import json
+import re
 import sys
-from datetime import datetime
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+DOC_PATH = "boards/inventario"
 
 COLS = [
     "fecha_consulta", "inLicencia", "vcNombreSoftware", "vcTipoDesarrollo",
@@ -125,13 +138,6 @@ def build(records):
             seen.add(key)
             owners.append({"name": name, "area": area})
 
-        def txt(col):
-            for row in rows:
-                v = clean(row.get(col))
-                if v is not None:
-                    return v
-            return None
-
         qty = parse_int(first.get("inCantidad_licencias"))
         valor = parse_int(first.get("inValor"))
         licencias.append({
@@ -174,24 +180,89 @@ def corte_iso(records):
     return raw.replace(" ", "T")
 
 
+def to_firestore(value):
+    if value is None:
+        return {"nullValue": None}
+    if isinstance(value, bool):
+        return {"booleanValue": value}
+    if isinstance(value, int):
+        return {"integerValue": str(value)}
+    if isinstance(value, float):
+        return {"doubleValue": value}
+    if isinstance(value, str):
+        return {"stringValue": value}
+    if isinstance(value, list):
+        return {"arrayValue": {"values": [to_firestore(x) for x in value]}} if value else {"arrayValue": {}}
+    if isinstance(value, dict):
+        return {"mapValue": {"fields": {k: to_firestore(x) for k, x in value.items()}}}
+    raise TypeError(type(value))
+
+
+def read_config():
+    path = ROOT / "sync-config.js"
+    text = path.read_text(encoding="utf-8")
+    blocks = re.findall(r"window\.LICENSE_SYNC_CONFIG\s*=\s*\{(.*?)\};", text, re.S)
+    config_text = blocks[-1] if blocks else text
+    api_key = re.search(r'apiKey\s*:\s*["\']([^"\']+)["\']', config_text)
+    project = re.search(r'projectId\s*:\s*["\']([^"\']+)["\']', config_text)
+    if not api_key or not project:
+        raise SystemExit(f"No se encontro apiKey/projectId en {path}")
+    return api_key.group(1), project.group(1)
+
+
+def request_json(method, url, body=None):
+    data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method=method)
+    if body is not None:
+        req.add_header("Content-Type", "application/json; charset=utf-8")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return 404, None
+        detail = exc.read().decode("utf-8", "replace")
+        raise SystemExit(f"Firestore respondio HTTP {exc.code}: {detail[:1200]}")
+    except urllib.error.URLError as exc:
+        raise SystemExit(f"No se pudo conectar con Firestore: {exc}")
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    csv_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Dashboard" / "licencias.csv"
-    out_path = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "inventario-data.js"
+    args = sys.argv[1:]
+    output = None
+    force = False
+    positional = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--force":
+            force = True
+        elif arg == "--output":
+            if i + 1 >= len(args):
+                raise SystemExit("Falta la ruta despues de --output.")
+            output = args[i + 1]
+            i += 1
+        elif arg in ("-h", "--help"):
+            print(__doc__)
+            return
+        else:
+            positional.append(arg)
+        i += 1
+
+    csv_path = Path(positional[0]) if positional else ROOT / "Dashboard" / "licencias.csv"
     if not csv_path.is_absolute():
         csv_path = ROOT / csv_path
-    if not out_path.is_absolute():
-        out_path = ROOT / out_path
     if not csv_path.exists():
         raise SystemExit(f"No existe el CSV: {csv_path}")
 
     records = read_rows(csv_path)
     licencias = build(records)
     corte = corte_iso(records)
-
-    out = {
+    payload = {
         "meta": {
             "fuente": "BD_TICALicencia.dbo.vwLILicenciasRegistradas",
             "servidor": "MCPCLDDBP01\\CPRD01",
@@ -201,18 +272,40 @@ def main():
             "columnas": COLS[1:],
         },
         "licencias": licencias,
+        "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updatedBy": "importacion-csv",
     }
-    js = (
-        f"/* Datos de inventario generados desde {csv_path.name} "
-        f"(corte {corte.replace('T', ' ')}). No editar a mano. */\n"
-        "window.INVENTARIO_LICENCIAS = "
-        + json.dumps(out, ensure_ascii=False, separators=(",", ":"))
-        + ";\n"
-    )
-    out_path.write_text(js, encoding="utf-8", newline="\n")
+
+    if output:
+        out_path = Path(output)
+        if not out_path.is_absolute():
+            out_path = ROOT / out_path
+        out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        print(f"OK · {len(licencias)} licencias consolidadas de {len(records)} registros")
+        print(f"Corte: {corte}")
+        print(f"Generado: {out_path}")
+        return
+
+    api_key, project = read_config()
+    base = f"https://firestore.googleapis.com/v1/projects/{project}/databases/(default)/documents"
+    status, _ = request_json("GET", f"{base}/{DOC_PATH}?key={api_key}")
+    if status == 200 and not force:
+        raise SystemExit(
+            f"Ya existe {DOC_PATH} en Firestore. No se reemplazo para no borrar las "
+            "ediciones hechas desde el tablero. Si de verdad quieres reemplazar el "
+            "inventario completo por el CSV usa --force."
+        )
+
+    fields = {
+        "meta": to_firestore(payload["meta"]),
+        "licencias": to_firestore(licencias),
+        "updatedAt": {"timestampValue": payload["updatedAt"]},
+        "updatedBy": {"stringValue": payload["updatedBy"]},
+    }
+    status, doc = request_json("PATCH", f"{base}/{DOC_PATH}?key={api_key}", {"fields": fields})
     print(f"OK · {len(licencias)} licencias consolidadas de {len(records)} registros")
     print(f"Corte: {corte}")
-    print(f"Generado: {out_path}")
+    print(f"Firestore: {DOC_PATH} · HTTP {status} · updateTime={doc.get('updateTime')}")
 
 
 if __name__ == "__main__":

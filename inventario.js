@@ -1,14 +1,18 @@
 'use strict';
 
 /* ------------------------------------------------------------------ */
-/* Inventario de licencias · reporte de solo lectura                   */
-/* Fuente: inventario-data.js (generado desde BD_TICALicencia)         */
+/* Inventario de licencias · datos compartidos en Firestore           */
+/* Fuente: Firestore (boards/inventario) vía LicenseSync (sync.js)    */
 /* ------------------------------------------------------------------ */
 (function () {
-  const DATA = window.INVENTARIO_LICENCIAS || {};
-  const META = DATA.meta || {};
-  const RAW = Array.isArray(DATA.licencias) ? DATA.licencias : [];
-  const TOTAL_REGISTROS = Number(META.registros) || RAW.reduce((s, l) => s + (Number(l.records) || 1), 0);
+  const CACHE_KEY = 'chinalco-inventario-v1';
+  let META = {};
+  let RAW = [];
+  let TOTAL_REGISTROS = 0;
+  let ITEMS = [];
+  let hasData = false;
+  let initialRendered = false;
+  let remoteLoaded = false;
 
   const TODAY = (() => {
     const d = new Date();
@@ -153,7 +157,8 @@
     return 'vigente';
   }
 
-  const ITEMS = RAW.map((raw) => {
+  function buildItems(rawList) {
+    return rawList.map((raw) => {
     const expDate = parseDate(raw.expiry);
     const actDate = parseDate(raw.activation);
     const owners = Array.isArray(raw.owners) ? raw.owners.filter(Boolean) : [];
@@ -180,7 +185,8 @@
       _areas: areas,
       _text: text
     };
-  });
+    });
+  }
 
   const state = {
     query: '',
@@ -311,12 +317,15 @@
   /* ------------------------------------------------------------------ */
   function renderHero() {
     const view = META.fuente ? META.fuente.replace(/^BD_TICALicencia\./, '') : 'dbo.vwLILicenciasRegistradas';
-    $('#inv-src-view').textContent = view;
-    $('#inv-src-server').textContent = META.servidor || 'MCPCLDDBP01\\CPRD01';
-    $('#inv-cutoff').textContent = fmtCorte();
+    const viewEl = $('#inv-src-view');
+    if (viewEl) viewEl.textContent = view;
+    const cutoffEl = $('#inv-cutoff');
+    if (cutoffEl) cutoffEl.textContent = fmtCorte();
+    const chipsEl = $('#inv-hero-chips');
+    if (!chipsEl) return;
 
     const multi = ITEMS.filter((it) => it._ownerDisplayList.length > 1).length;
-    $('#inv-hero-chips').innerHTML = `
+    chipsEl.innerHTML = `
       <span class="inv-chip"><i class="dot"></i><b>${fmtInt(ITEMS.length)}</b> licencias únicas</span>
       <span class="inv-chip"><b>${fmtInt(TOTAL_REGISTROS)}</b> registros en la vista</span>
       <span class="inv-chip"><b>${fmtInt(multi)}</b> con varios key users</span>
@@ -451,6 +460,15 @@
       '<option value="">Todas las áreas</option>' +
       areaKeys.map(([a, n]) => option(a, a, n)).join('') +
       (noArea ? option('__none__', 'Sin área asignada', noArea) : ''));
+
+    // Si una actualización en vivo deja sin opciones un filtro activo, limpiarlo.
+    ['status', 'req', 'crit', 'type'].forEach((key) => {
+      const sel = $('#inv-' + key);
+      if (sel && state[key] && ![...sel.options].some((o) => o.value === state[key])) state[key] = '';
+    });
+    const areaSel = $('#inv-area');
+    if (areaSel && state.area && ![...areaSel.options].some((o) => o.value === state.area)) state.area = '';
+    applyStateToControls();
   }
 
   function applyStateToControls() {
@@ -851,9 +869,12 @@
     ].join('\n');
   }
 
+  let openDetailId = null;
+
   function openDetail(id) {
     const it = ITEMS.find((x) => String(x.id) === String(id));
     if (!it) return;
+    openDetailId = String(it.id);
     const dialog = $('#inv-dialog');
     const owners = it._owners;
     const expValue = it._expDate ? esc(fmtDateLong(it.expiry)) : 'Sin fecha / perpetua';
@@ -877,7 +898,7 @@
         <div>
           <div class="dlg-eyebrow">LICENCIA #${esc(it.id)}${it.inv ? ` · ${esc(it.inv)}` : ''}</div>
           <h2 id="inv-dlg-title">${esc(it.name)}</h2>
-          <p>${esc([it.type, it.assign].filter(Boolean).join(' · ') || 'Ficha de la vista SQL')}</p>
+          <p>${esc([it.type, it.assign].filter(Boolean).join(' · ') || 'Ficha del inventario')}</p>
         </div>
         <button type="button" class="x" data-close aria-label="Cerrar">×</button>
       </div>
@@ -912,7 +933,7 @@
         ${ownersHtml}
       </div>
       <div class="dlg-foot">
-        <span class="list-foot">Solo lectura · fuente: vwLILicenciasRegistradas</span>
+        <span class="list-foot">Solo lectura · Firestore · boards/inventario</span>
         <div class="right">
           <button type="button" class="btn ghost" data-close>Cerrar</button>
           <button type="button" class="btn primary" id="inv-copy">Copiar ficha</button>
@@ -935,6 +956,7 @@
   function closeDetail() {
     const scrim = $('#inv-scrim');
     const dialog = $('#inv-dialog');
+    openDetailId = null;
     if (!scrim || scrim.classList.contains('hidden')) return;
     scrim.classList.add('hidden');
     if (dialog) dialog.innerHTML = '';
@@ -1069,9 +1091,134 @@
     });
   }
 
-  renderHero();
-  populateSelects();
-  bindEvents();
-  renderSummary();
-  renderTableOnly();
+  /* ------------------------------------------------------------------ */
+  /* Carga desde Firestore (boards/inventario)                           */
+  /* ------------------------------------------------------------------ */
+  function setSyncStatus(stateName, text) {
+    const box = $('#inv-sync-state');
+    const label = $('#inv-sync-text');
+    if (label) label.textContent = text || '';
+    if (box) {
+      box.dataset.state = stateName || '';
+      box.classList.toggle('is-error', stateName === 'error');
+      box.classList.toggle('is-live', stateName === 'live');
+    }
+  }
+
+  function showState(title, sub, opts) {
+    const box = $('#inv-state');
+    if (!box) return;
+    box.classList.remove('hidden');
+    const titleEl = $('#inv-state-title');
+    const subEl = $('#inv-state-sub');
+    if (titleEl) titleEl.textContent = title;
+    if (subEl) subEl.textContent = sub;
+    const retry = $('#inv-retry');
+    if (retry) retry.classList.toggle('hidden', !(opts && opts.retry));
+    const spinner = box.querySelector('.spinner');
+    if (spinner) spinner.classList.toggle('hidden', Boolean(opts && opts.error));
+  }
+
+  function showContent() {
+    ['#inv-kpis', '#inv-charts', '#inv-listing'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.classList.remove('hidden');
+    });
+    const box = $('#inv-state');
+    if (box) box.classList.add('hidden');
+  }
+
+  function saveCache(data) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        meta: data.meta || {},
+        licencias: data.licencias || []
+      }));
+    } catch (_) { /* almacenamiento no disponible */ }
+  }
+
+  function readCache() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.licencias)) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function applyData(data, opts) {
+    opts = opts || {};
+    if (!data || !Array.isArray(data.licencias)) return;
+    META = data.meta || {};
+    RAW = data.licencias;
+    TOTAL_REGISTROS = Number(META.registros) || RAW.reduce((s, l) => s + (Number(l.records) || 1), 0);
+    ITEMS = buildItems(RAW);
+    hasData = true;
+    renderHero();
+    populateSelects();
+    showContent();
+    renderSummary();
+    renderTableOnly();
+    if (openDetailId != null && $('#inv-scrim') && !$('#inv-scrim').classList.contains('hidden')) {
+      openDetail(openDetailId);
+    }
+    if (initialRendered && !opts.silent) showToast('Inventario actualizado desde Firestore');
+    initialRendered = true;
+    if (opts.cache !== false) saveCache(data);
+  }
+
+  function startConnection() {
+    if (!window.LicenseSync || !window.LicenseSync.configured) {
+      setSyncStatus('local', 'Firestore no configurado · datos locales');
+      if (!hasData) {
+        showState('Firestore no configurado', 'Revisa sync-config.js para conectar el inventario compartido.', { error: true, retry: false });
+      }
+      return;
+    }
+    if (!hasData) showState('Cargando inventario…', 'Conectando con Firestore (boards/inventario)', { retry: false });
+    setSyncStatus('connecting', 'Conectando con Firestore…');
+    window.LicenseSync.startInventory({
+      onData(data) {
+        const first = !remoteLoaded;
+        remoteLoaded = true;
+        applyData(data, { silent: first });
+        setSyncStatus('live', 'Firestore · En línea');
+      },
+      onStatus(state, text) {
+        if (state === 'live') setSyncStatus('live', 'Firestore · En línea');
+        else if (state === 'connecting') setSyncStatus('connecting', 'Conectando con Firestore…');
+        else if (state === 'error') setSyncStatus('error', hasData ? 'Sin conexión · datos locales' : 'Sin conexión a Firestore');
+        else setSyncStatus(state, text || '');
+      },
+      onMissing() {
+        if (hasData) return;
+        showState('No hay inventario en Firestore', 'No existe el documento boards/inventario. La carga inicial está pendiente.', { error: true, retry: true });
+      },
+      onError() {
+        if (!hasData) {
+          showState('No se pudo conectar con Firestore', 'Revisa tu conexión a internet y vuelve a intentarlo.', { error: true, retry: true });
+        }
+      }
+    });
+  }
+
+  function initInventory() {
+    bindEvents();
+    const retry = $('#inv-retry');
+    if (retry) retry.addEventListener('click', startConnection);
+
+    const cached = readCache();
+    if (cached) {
+      applyData(cached, { silent: true, cache: false });
+      setSyncStatus('connecting', 'Conectando con Firestore…');
+    } else {
+      showState('Cargando inventario…', 'Conectando con Firestore (boards/inventario)', { retry: false });
+    }
+    startConnection();
+  }
+
+  initInventory();
 })();
