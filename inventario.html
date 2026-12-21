@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0d2b3e" />
+  <title>Inventario de licencias | TICA Chinalco</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    // Versiona CSS/JS con la fecha de publicación para no quedarse con archivos
+    // viejos en caché (GitHub Pages los guarda 10 minutos).
+    (function () {
+      var v = '?v=' + Math.round(new Date(document.lastModified).getTime() / 60000);
+      document.write('<link rel="stylesheet" href="flujo.css' + v + '">');
+      document.write('<link rel="stylesheet" href="inventario.css' + v + '">');
+    })();
+  </script>
+</head>
+<body class="inv-page">
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="flujo.html">
+        <span class="brand-mark">C</span>
+        <span class="brand-text"><b>CHINALCO</b><small>TECNOLOGÍA · TICA</small></span>
+      </a>
+      <nav class="main-nav">
+        <a href="flujo.html">Flujo por etapas</a>
+        <a class="active" href="inventario.html">Inventario</a>
+        <a href="seguimiento.html">Seguimiento</a>
+      </nav>
+      <div class="appbar-user">
+        <button type="button" class="logout-btn" id="logout-btn" hidden>Salir</button>
+        <span class="avatar">AL</span>
+        <span class="user-name" id="user-name">Administrador</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="inv-hero">
+    <div class="inv-hero-inner">
+      <div class="inv-hero-copy">
+        <div class="eyebrow">REPORTE CONSOLIDADO · GESTIÓN DE LICENCIAS</div>
+        <h1>Inventario de licencias de software</h1>
+        <p>Listado total de licencias registradas en <b>BD_TICALicencia</b> con estado, responsable, costo y vencimiento.</p>
+        <div class="inv-hero-chips" id="inv-hero-chips"></div>
+      </div>
+      <aside class="inv-hero-meta" aria-label="Origen de los datos">
+        <div><small>Vista SQL</small><b id="inv-src-view">dbo.vwLILicenciasRegistradas</b></div>
+        <div><small>Servidor</small><b id="inv-src-server">MCPCLDDBP01\CPRD01</b></div>
+        <div><small>Corte de datos</small><b id="inv-cutoff">—</b></div>
+      </aside>
+    </div>
+  </section>
+
+  <main class="inv-main">
+    <section class="inv-kpis" id="inv-kpis" aria-label="Indicadores del inventario"></section>
+
+    <section class="inv-charts" aria-label="Resumen gráfico del inventario">
+      <article class="inv-panel">
+        <header class="inv-panel-head">
+          <div><h2>Semáforo de licencias</h2><p>Distribución por estado de vencimiento</p></div>
+        </header>
+        <div id="inv-donut"></div>
+      </article>
+
+      <article class="inv-panel">
+        <header class="inv-panel-head">
+          <div><h2>Vencimientos por mes</h2><p>Próximos 12 meses · no incluye “De baja”</p></div>
+        </header>
+        <div id="inv-months"></div>
+      </article>
+
+      <article class="inv-panel">
+        <header class="inv-panel-head">
+          <div><h2>Etapa del requerimiento</h2><p>Estado de gestión registrado en la vista SQL</p></div>
+        </header>
+        <div id="inv-req-bars"></div>
+      </article>
+
+      <article class="inv-panel">
+        <header class="inv-panel-head">
+          <div><h2>Áreas con más licencias</h2><p>Según key user · un software puede tener varios</p></div>
+        </header>
+        <div id="inv-area-bars"></div>
+      </article>
+    </section>
+
+    <section class="inv-panel inv-listing" id="inv-listing" aria-label="Listado total de licencias">
+      <header class="inv-listing-head">
+        <div>
+          <h2>Listado total de licencias</h2>
+          <p id="inv-listing-sub">—</p>
+        </div>
+        <div class="inv-listing-actions">
+          <button type="button" class="btn ghost" id="inv-export" title="Descargar el listado filtrado en CSV para Excel">↧ Exportar CSV</button>
+        </div>
+      </header>
+
+      <div class="inv-quick" id="inv-quick" role="group" aria-label="Filtros rápidos por vencimiento"></div>
+
+      <div class="inv-filters">
+        <label class="search inv-search">
+          <span>⌕</span>
+          <input id="inv-q" type="search" autocomplete="off" placeholder="Buscar software, key user, proveedor, fabricante, código o área…" />
+        </label>
+        <select id="inv-status" aria-label="Filtrar por estado de licencia"><option value="">Todos los estados</option></select>
+        <select id="inv-req" aria-label="Filtrar por etapa del requerimiento"><option value="">Toda etapa del requerimiento</option></select>
+        <select id="inv-crit" aria-label="Filtrar por criticidad"><option value="">Toda criticidad</option></select>
+        <select id="inv-area" aria-label="Filtrar por área"><option value="">Todas las áreas</option></select>
+        <select id="inv-type" aria-label="Filtrar por tipo de licencia"><option value="">Todos los tipos de licencia</option></select>
+        <button type="button" class="btn ghost inv-clear" id="inv-clear">Limpiar filtros</button>
+      </div>
+
+      <div class="inv-table-wrap">
+        <table class="inv-table" id="inv-table">
+          <thead>
+            <tr>
+              <th data-col="name"><button type="button" class="inv-sort" data-sort="name">Software <i>↕</i></button></th>
+              <th data-col="stage"><button type="button" class="inv-sort" data-sort="stage" title="Estado de la licencia y etapa del requerimiento">Estado / req. <i>↕</i></button></th>
+              <th data-col="owner"><button type="button" class="inv-sort" data-sort="owner">Key user / área <i>↕</i></button></th>
+              <th data-col="vendor"><button type="button" class="inv-sort" data-sort="vendor" title="Proveedor y fabricante">Proveedor / fab. <i>↕</i></button></th>
+              <th data-col="crit"><button type="button" class="inv-sort" data-sort="crit">Criticidad <i>↕</i></button></th>
+              <th data-col="qty" class="num"><button type="button" class="inv-sort" data-sort="qty">Cant. <i>↕</i></button></th>
+              <th data-col="priceME" class="num"><button type="button" class="inv-sort" data-sort="priceME">Precio ME <i>↕</i></button></th>
+              <th data-col="activation"><button type="button" class="inv-sort" data-sort="activation">Activación <i>↕</i></button></th>
+              <th data-col="expiry"><button type="button" class="inv-sort" data-sort="expiry">Vencimiento <i>↕</i></button></th>
+            </tr>
+          </thead>
+          <tbody id="inv-rows"></tbody>
+        </table>
+        <div class="inv-empty hidden" id="inv-empty">
+          <div class="inv-empty-icon">⌕</div>
+          <b>No hay licencias con esos filtros</b>
+          <p>Prueba con otro término de búsqueda o limpia los filtros.</p>
+          <button type="button" class="btn ghost" id="inv-empty-clear">Limpiar filtros</button>
+        </div>
+      </div>
+
+      <footer class="inv-pagination">
+        <span class="inv-range" id="inv-range"></span>
+        <div class="inv-pager">
+          <label class="inv-page-size">Mostrar
+            <select id="inv-pagesize" aria-label="Filas por página">
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+              <option value="all">Todos</option>
+            </select>
+          </label>
+          <button type="button" class="btn ghost" id="inv-prev">‹ Anterior</button>
+          <span class="inv-pageinfo" id="inv-pageinfo"></span>
+          <button type="button" class="btn ghost" id="inv-next">Siguiente ›</button>
+        </div>
+      </footer>
+    </section>
+
+    <p class="inv-footnote">
+      <span>ⓘ</span> Datos de solo lectura tomados de <b>vwLILicenciasRegistradas</b>.
+      La gestión de cada renovación (etapas, correos, responsables) se realiza en el <a href="flujo.html">Flujo por etapas</a>.
+      Las fechas placeholder de la BD (1900, 2050, 2099, 2100) se muestran como “Sin fecha / perpetua”.
+    </p>
+  </main>
+
+  <div class="scrim hidden" id="inv-scrim">
+    <div class="dialog inv-dialog" id="inv-dialog" role="dialog" aria-modal="true" aria-labelledby="inv-dlg-title"></div>
+  </div>
+  <div class="toast" id="inv-toast"></div>
+
+  <script>
+    (function () {
+      var v = '?v=' + Math.round(new Date(document.lastModified).getTime() / 60000);
+      ['acceso.js', 'inventario-data.js', 'inventario.js'].forEach(function (src) {
+        document.write('<script src="' + src + v + '"><\/script>');
+      });
+    })();
+  </script>
+</body>
+</html>
