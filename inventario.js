@@ -13,8 +13,9 @@
   let hasData = false;
   let initialRendered = false;
   let remoteLoaded = false;
-  let BOARD_CARDS = [];
-  let BOARD_STATUS = 'loading';
+  const BOARD_FLOWS = ['software', 'ssl'];
+  let BOARD_CARDS = { software: [], ssl: [] };
+  let BOARD_STATUS = { software: 'loading', ssl: 'loading' };
   let FLOW_BY_INV = new Map();
 
   const TODAY = (() => {
@@ -47,21 +48,43 @@
   };
   const CRIT_ORDER = ['Alta', 'Media', 'Baja'];
 
-  const FLOW_STAGES = {
-    inicio: { n: 'Inicio', c: '#7d93a3' },
-    aviso: { n: 'Correo de aviso', c: '#4a7fa3' },
-    documento: { n: 'Documento firmado', c: '#4f8d86' },
-    solped: { n: 'SOLPED aprobada', c: '#8176ad' },
-    cotizacion: { n: 'Cotización', c: '#ae853c' },
-    oc: { n: 'OC / OS', c: '#3c7c9c' },
-    certificado: { n: 'Certificado de licencia', c: '#5f8a68' },
-    instalacion: { n: 'Confirmación de instalación', c: '#4f8a6e' },
-    conformidad: { n: 'Generación de conformidad', c: '#ab6057' },
-    conformidad_firmada: { n: 'Conformidad firmada', c: '#8d5148' },
-    hes: { n: 'HES', c: '#6c8b57' },
-    factura: { n: 'Factura', c: '#2c6f5c' }
+  const FLOW_NAMES = {
+    software: 'Licencias software',
+    ssl: 'Certificados SSL'
   };
-  const FLOW_ORDER = Object.keys(FLOW_STAGES);
+
+  const FLOW_STAGES = {
+    software: {
+      order: ['inicio', 'aviso', 'documento', 'solped', 'cotizacion', 'oc',
+        'certificado', 'instalacion', 'conformidad', 'conformidad_firmada', 'hes', 'factura'],
+      meta: {
+        inicio: { n: 'Inicio', c: '#7d93a3' },
+        aviso: { n: 'Correo de aviso', c: '#4a7fa3' },
+        documento: { n: 'Documento firmado', c: '#4f8d86' },
+        solped: { n: 'SOLPED aprobada', c: '#8176ad' },
+        cotizacion: { n: 'Cotización', c: '#ae853c' },
+        oc: { n: 'OC / OS', c: '#3c7c9c' },
+        certificado: { n: 'Certificado de licencia', c: '#5f8a68' },
+        instalacion: { n: 'Confirmación de instalación', c: '#4f8a6e' },
+        conformidad: { n: 'Generación de conformidad', c: '#ab6057' },
+        conformidad_firmada: { n: 'Conformidad firmada', c: '#8d5148' },
+        hes: { n: 'HES', c: '#6c8b57' },
+        factura: { n: 'Factura', c: '#2c6f5c' }
+      }
+    },
+    ssl: {
+      order: ['inicio', 'aviso', 'confirmacion', 'precio', 'pago', 'emision', 'instalacion'],
+      meta: {
+        inicio: { n: 'Inicio', c: '#7d93a3' },
+        aviso: { n: 'Correo de aviso', c: '#4a7fa3' },
+        confirmacion: { n: 'Confirmación de renovación', c: '#4f8d86' },
+        precio: { n: 'Averiguar precio', c: '#ae853c' },
+        pago: { n: 'Pago', c: '#8176ad' },
+        emision: { n: 'Emisión de certificado', c: '#5f8a68' },
+        instalacion: { n: 'Instalación en servidor', c: '#2c6f5c' }
+      }
+    }
+  };
 
   /* ------------------------------------------------------------------ */
   /* Utilidades                                                          */
@@ -243,8 +266,12 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Vínculo con el flujo por etapas (boards/software)                   */
+  /* Vínculo con los flujos por etapas (boards/software y boards/ssl)    */
   /* ------------------------------------------------------------------ */
+  function flowName(flow) {
+    return FLOW_NAMES[flow] || FLOW_NAMES.software;
+  }
+
   function flowKeysForCard(card) {
     const keys = [];
     const add = (value) => {
@@ -259,11 +286,14 @@
 
   function rebuildFlowMap() {
     const map = new Map();
-    (BOARD_CARDS || []).forEach((card) => {
-      if (!card || typeof card !== 'object') return;
-      flowKeysForCard(card).forEach((key) => {
-        if (!map.has(key)) map.set(key, []);
-        map.get(key).push(card);
+    BOARD_FLOWS.forEach((flow) => {
+      (BOARD_CARDS[flow] || []).forEach((card) => {
+        if (!card || typeof card !== 'object') return;
+        const entry = card._flow === flow ? card : { ...card, _flow: flow };
+        flowKeysForCard(entry).forEach((key) => {
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(entry);
+        });
       });
     });
     FLOW_BY_INV = map;
@@ -274,31 +304,45 @@
   }
 
   function flowStageMeta(card) {
+    const flow = card && card._flow === 'ssl' ? 'ssl' : 'software';
+    const defs = FLOW_STAGES[flow] || FLOW_STAGES.software;
     const id = card && card.stage;
-    return FLOW_STAGES[id] || { n: String(id || 'Sin etapa'), c: '#7d93a3' };
+    return (defs.meta && defs.meta[id]) || { n: String(id || 'Sin etapa'), c: '#7d93a3' };
+  }
+
+  function flowBoardState() {
+    const states = BOARD_FLOWS.map((flow) => BOARD_STATUS[flow] || 'loading');
+    if (states.some((s) => s === 'loading')) return 'loading';
+    if (states.every((s) => s === 'error')) return 'error';
+    if (states.some((s) => s === 'error')) return 'partial';
+    return 'ready';
   }
 
   function flowSummary(it) {
-    if (BOARD_STATUS === 'loading') {
+    const cards = flowCardsFor(it);
+    if (cards.length) {
+      return {
+        cards,
+        label: 'Sí',
+        state: 'yes',
+        stages: cards.map((c) => flowStageMeta(c).n).join(' · '),
+        flows: [...new Set(cards.map((c) => flowName(c._flow)))].join(' · ')
+      };
+    }
+    const boardState = flowBoardState();
+    if (boardState === 'loading') {
       return { cards: [], label: 'Consultando…', state: 'loading' };
     }
-    if (BOARD_STATUS === 'error') {
+    if (boardState !== 'ready') {
       return { cards: [], label: 'Sin conexión', state: 'error' };
     }
-    const cards = flowCardsFor(it);
-    if (!cards.length) return { cards, label: 'No', state: 'no' };
-    return {
-      cards,
-      label: 'Sí',
-      state: 'yes',
-      stages: cards.map((c) => flowStageMeta(c).n).join(' · ')
-    };
+    return { cards, label: 'No', state: 'no' };
   }
 
   function flowDetailText(cards) {
     return cards.map((c) => {
       const stage = flowStageMeta(c).n;
-      return `${c.name || 'Tarjeta'} · ${stage}${c.period ? ` · ${c.period}` : ''}`;
+      return `${flowName(c._flow)} · ${c.name || 'Tarjeta'} · ${stage}${c.period ? ` · ${c.period}` : ''}`;
     }).join(' · ');
   }
 
@@ -336,11 +380,14 @@
       switch (key) {
         case 'stage': return STAGE_SORT[it.stage] != null ? STAGE_SORT[it.stage] : null;
         case 'flow': {
-          if (BOARD_STATUS !== 'ready') return null;
           const cards = flowCardsFor(it);
-          if (!cards.length) return FLOW_ORDER.length + 1;
-          const idx = FLOW_ORDER.indexOf(cards[0].stage);
-          return idx < 0 ? FLOW_ORDER.length : idx;
+          if (!cards.length) return null;
+          const card = cards[0];
+          const flow = card._flow === 'ssl' ? 'ssl' : 'software';
+          const defs = FLOW_STAGES[flow] || FLOW_STAGES.software;
+          const idx = defs.order.indexOf(card.stage);
+          const flowRank = flow === 'ssl' ? 1 : 0;
+          return flowRank * 100 + (idx < 0 ? 99 : idx);
         }
         case 'owner': return it._ownerDisplayList[0] || null;
         case 'vendor': return it.vendor && it.vendor !== 'Sin definir' ? it.vendor : null;
@@ -747,14 +794,15 @@
   }
 
   function flowCell(it) {
-    if (BOARD_STATUS === 'loading') {
-      return '<span class="flow-no muted">…</span><div class="cell-sub">Consultando flujo</div>';
-    }
-    if (BOARD_STATUS === 'error') {
-      return '<span class="flow-no muted" title="No se pudo leer el tablero boards/software">—</span><div class="cell-sub">Sin conexión</div>';
-    }
     const cards = flowCardsFor(it);
     if (!cards.length) {
+      const boardState = flowBoardState();
+      if (boardState === 'loading') {
+        return '<span class="flow-no muted">…</span><div class="cell-sub">Consultando flujos</div>';
+      }
+      if (boardState !== 'ready') {
+        return '<span class="flow-no muted" title="No se pudieron leer los tableros boards/software y boards/ssl">—</span><div class="cell-sub">Sin conexión</div>';
+      }
       return '<span class="flow-no">No</span><div class="cell-sub">Fuera del flujo</div>';
     }
     const stage = flowStageMeta(cards[0]);
@@ -846,8 +894,9 @@
 
     updateSortUI();
 
-    const linkedFlow = BOARD_STATUS === 'ready' ? ITEMS.filter((it) => flowCardsFor(it).length).length : 0;
-    const flowText = BOARD_STATUS === 'ready' ? ` · ${fmtInt(linkedFlow)} en flujo por etapas` : '';
+    const anyBoardReady = BOARD_FLOWS.some((flow) => BOARD_STATUS[flow] === 'ready');
+    const linkedFlow = anyBoardReady ? ITEMS.filter((it) => flowCardsFor(it).length).length : 0;
+    const flowText = anyBoardReady ? ` · ${fmtInt(linkedFlow)} en flujo por etapas` : '';
     const base = `${fmtInt(ITEMS.length)} licencias consolidadas · ${fmtInt(TOTAL_REGISTROS)} registros en la vista${flowText}`;
     $('#inv-listing-sub').textContent = hasActiveFilters() ? `${base} · ${fmtInt(total)} coinciden con los filtros` : base;
 
@@ -920,7 +969,7 @@
   function exportCSV() {
     const list = filteredSorted();
     const head = [
-      'ID', 'Software', 'Estado licencia', 'Etapa requerimiento', 'En flujo por etapas', 'Etapa del flujo', 'Tarjeta del flujo', 'Criticidad',
+      'ID', 'Software', 'Estado licencia', 'Etapa requerimiento', 'En flujo por etapas', 'Flujo del tablero', 'Etapa del flujo', 'Tarjeta del flujo', 'Criticidad',
       'Tipo desarrollo', 'Tipo licencia', 'Tipo adquisición', 'Tipo asignación',
       'Proveedor', 'País proveedor', 'Fabricante', 'País fabricante', 'Código inventario',
       'Key users', 'Áreas', 'Cantidad', 'Precio ME (US$)', 'Precio MN (S/)',
@@ -933,7 +982,7 @@
       return [
         it.id, it.name, it.stage, it.req,
         flow.state === 'yes' ? 'Sí' : flow.state === 'no' ? 'No' : '',
-        stages, cardNames,
+        flow.flows || '', stages, cardNames,
         it.crit, it.dev, it.type, it.acq, it.assign,
         it.vendor, it.vendorCountry, it.maker, it.makerCountry, it.inv,
         it._owners.map((o) => `${o.name || 'Sin key user'}${o.area ? ` (${o.area})` : ''}`).join(' | '),
@@ -1022,9 +1071,7 @@
     const flowValue = flow.state === 'yes'
       ? `Sí · ${esc(flow.stages)}`
       : (flow.state === 'no' ? 'No' : esc(flow.label));
-    const flowExtra = flow.state === 'yes'
-      ? esc(flow.cards.map((c) => `${c.name || 'Tarjeta'}${c.period ? ` (${c.period})` : ''}`).join(' · '))
-      : '';
+    const flowExtra = flow.state === 'yes' ? esc(flowDetailText(flow.cards)) : '';
 
     const ownersHtml = owners.length
       ? `<div class="inv-owner-list">${owners.map((o) => `
@@ -1334,25 +1381,29 @@
 
   function startBoardWatch() {
     if (!window.LicenseSync || !window.LicenseSync.watchBoard) return;
-    BOARD_STATUS = 'loading';
-    window.LicenseSync.watchBoard('software', {
-      onData(cards) {
-        BOARD_CARDS = Array.isArray(cards) ? cards : [];
-        BOARD_STATUS = 'ready';
-        rebuildFlowMap();
-        refreshFlowUI();
-      },
-      onError() {
-        BOARD_STATUS = 'error';
-        refreshFlowUI();
-      }
+    BOARD_FLOWS.forEach((flow) => {
+      BOARD_STATUS[flow] = 'loading';
+      window.LicenseSync.watchBoard(flow, {
+        onData(cards) {
+          BOARD_CARDS[flow] = Array.isArray(cards) ? cards : [];
+          BOARD_STATUS[flow] = 'ready';
+          rebuildFlowMap();
+          refreshFlowUI();
+        },
+        onError() {
+          BOARD_CARDS[flow] = [];
+          BOARD_STATUS[flow] = 'error';
+          rebuildFlowMap();
+          refreshFlowUI();
+        }
+      });
     });
   }
 
   function startConnection() {
     if (!window.LicenseSync || !window.LicenseSync.configured) {
       setSyncStatus('local', 'Firestore no configurado · datos locales');
-      BOARD_STATUS = 'error';
+      BOARD_FLOWS.forEach((flow) => { BOARD_STATUS[flow] = 'error'; });
       if (!hasData) {
         showState('Firestore no configurado', 'Revisa sync-config.js para conectar el inventario compartido.', { error: true, retry: false });
       }

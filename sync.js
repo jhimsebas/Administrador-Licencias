@@ -244,27 +244,33 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Tablero en solo lectura (usado por el inventario)                   */
+  /* Tableros en solo lectura (usados por el inventario)                 */
   /* ------------------------------------------------------------------ */
-  let boardUnwatch = null;
-  let boardToken = 0;
+  const boardWatchers = new Map();
+  const boardTokens = new Map();
 
-  function stopBoardWatch() {
-    boardToken += 1;
-    if (boardUnwatch) {
-      boardUnwatch();
-      boardUnwatch = null;
+  function stopBoardWatch(flow) {
+    if (flow) {
+      boardTokens.set(flow, (boardTokens.get(flow) || 0) + 1);
+      const unwatch = boardWatchers.get(flow);
+      if (unwatch) {
+        unwatch();
+        boardWatchers.delete(flow);
+      }
+      return;
     }
+    [...boardWatchers.keys()].forEach((key) => stopBoardWatch(key));
   }
 
-  /* Suscribe las tarjetas de un tablero (p. ej. "software") sin escribir. */
+  /* Suscribe las tarjetas de un tablero ("software" o "ssl") sin escribir. */
   async function watchBoard(flow, cbs) {
     const callbacks = cbs || {};
     if (!config) {
       if (callbacks.onData) callbacks.onData([]);
       return;
     }
-    const token = ++boardToken;
+    const token = (boardTokens.get(flow) || 0) + 1;
+    boardTokens.set(flow, token);
     if (!db) {
       try {
         await connect();
@@ -274,13 +280,14 @@
         return;
       }
     }
-    if (token !== boardToken) return;
-    if (boardUnwatch) {
-      boardUnwatch();
-      boardUnwatch = null;
+    if (boardTokens.get(flow) !== token) return;
+    const oldUnwatch = boardWatchers.get(flow);
+    if (oldUnwatch) {
+      oldUnwatch();
+      boardWatchers.delete(flow);
     }
     const { doc, onSnapshot } = fns;
-    boardUnwatch = onSnapshot(doc(db, COLLECTION, flow), (snap) => {
+    const unwatch = onSnapshot(doc(db, COLLECTION, flow), (snap) => {
       const data = snap.exists() ? snap.data() : null;
       if (callbacks.onData) {
         callbacks.onData(data && Array.isArray(data.cards) ? data.cards : []);
@@ -289,6 +296,7 @@
       console.error('Sin conexión a Firestore (tablero):', error);
       if (callbacks.onError) callbacks.onError(error);
     });
+    boardWatchers.set(flow, unwatch);
   }
 
   function normKey(value) {
