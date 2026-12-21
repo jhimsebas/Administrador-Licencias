@@ -43,7 +43,7 @@
       <div class="inv-hero-copy">
         <div class="eyebrow">REPORTE CONSOLIDADO · GESTIÓN DE LICENCIAS</div>
         <h1>Inventario de licencias de software</h1>
-        <p>Listado total de licencias compartido en <b>Firestore</b>, con estado, key user, costo y vencimiento.</p>
+        <p>Listado total de licencias compartido en <b>Firestore</b>, con estado, key user, costo, vencimiento y avance en el flujo por etapas.</p>
         <div class="inv-hero-chips" id="inv-hero-chips"></div>
         <div class="inv-sync-line" id="inv-sync-state"><i class="dot"></i><span id="inv-sync-text">Conectando con Firestore…</span></div>
       </div>
@@ -115,6 +115,14 @@
           <span>⌕</span>
           <input id="inv-q" type="search" autocomplete="off" placeholder="Buscar software, key user, proveedor, fabricante, código o área…" />
         </label>
+        <label class="inv-date" title="Filtrar por fecha de vencimiento desde">
+          <span>Vence desde</span>
+          <input id="inv-date-from" type="date" aria-label="Filtrar por vencimiento desde" />
+        </label>
+        <label class="inv-date" title="Filtrar por fecha de vencimiento hasta">
+          <span>hasta</span>
+          <input id="inv-date-to" type="date" aria-label="Filtrar por vencimiento hasta" />
+        </label>
         <select id="inv-status" aria-label="Filtrar por estado de licencia"><option value="">Todos los estados</option></select>
         <select id="inv-req" aria-label="Filtrar por etapa del requerimiento"><option value="">Toda etapa del requerimiento</option></select>
         <select id="inv-crit" aria-label="Filtrar por criticidad"><option value="">Toda criticidad</option></select>
@@ -129,6 +137,7 @@
             <tr>
               <th data-col="name"><button type="button" class="inv-sort" data-sort="name">Software <i>↕</i></button></th>
               <th data-col="stage"><button type="button" class="inv-sort" data-sort="stage" title="Estado de la licencia y etapa del requerimiento">Estado / req. <i>↕</i></button></th>
+              <th data-col="flow"><button type="button" class="inv-sort" data-sort="flow" title="Si la licencia está vinculada a una tarjeta del flujo por etapas y en qué etapa se encuentra">Flujo por etapas <i>↕</i></button></th>
               <th data-col="owner"><button type="button" class="inv-sort" data-sort="owner">Key user / área <i>↕</i></button></th>
               <th data-col="vendor"><button type="button" class="inv-sort" data-sort="vendor" title="Proveedor y fabricante">Proveedor / fab. <i>↕</i></button></th>
               <th data-col="crit"><button type="button" class="inv-sort" data-sort="crit">Criticidad <i>↕</i></button></th>
@@ -169,6 +178,7 @@
     <p class="inv-footnote">
       <span>ⓘ</span> Datos compartidos en <b>Firestore</b> (<b>boards/inventario</b>) y actualizados en tiempo real.
       Los cambios de key user, área, vencimiento, proveedor y criticidad que hagas en el <a href="flujo.html">Flujo por etapas</a> se reflejan aquí automáticamente.
+      La columna <b>Flujo por etapas</b> se actualiza en vivo desde el tablero de licencias (<b>boards/software</b>).
       Las fechas placeholder de la BD (1900, 2050, 2099, 2100) se muestran como “Sin fecha / perpetua”.
     </p>
   </main>

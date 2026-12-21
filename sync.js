@@ -243,6 +243,54 @@
     inventoryCallbacks = null;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Tablero en solo lectura (usado por el inventario)                   */
+  /* ------------------------------------------------------------------ */
+  let boardUnwatch = null;
+  let boardToken = 0;
+
+  function stopBoardWatch() {
+    boardToken += 1;
+    if (boardUnwatch) {
+      boardUnwatch();
+      boardUnwatch = null;
+    }
+  }
+
+  /* Suscribe las tarjetas de un tablero (p. ej. "software") sin escribir. */
+  async function watchBoard(flow, cbs) {
+    const callbacks = cbs || {};
+    if (!config) {
+      if (callbacks.onData) callbacks.onData([]);
+      return;
+    }
+    const token = ++boardToken;
+    if (!db) {
+      try {
+        await connect();
+      } catch (error) {
+        console.error('Firebase no disponible:', error);
+        if (callbacks.onError) callbacks.onError(error);
+        return;
+      }
+    }
+    if (token !== boardToken) return;
+    if (boardUnwatch) {
+      boardUnwatch();
+      boardUnwatch = null;
+    }
+    const { doc, onSnapshot } = fns;
+    boardUnwatch = onSnapshot(doc(db, COLLECTION, flow), (snap) => {
+      const data = snap.exists() ? snap.data() : null;
+      if (callbacks.onData) {
+        callbacks.onData(data && Array.isArray(data.cards) ? data.cards : []);
+      }
+    }, (error) => {
+      console.error('Sin conexión a Firestore (tablero):', error);
+      if (callbacks.onError) callbacks.onError(error);
+    });
+  }
+
   function normKey(value) {
     return String(value == null ? '' : value)
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -397,6 +445,8 @@
     push,
     startInventory,
     stopInventory,
+    watchBoard,
+    stopBoardWatch,
     syncInventoryFromCard,
     getStatus() { return { status, text: statusText }; },
     onStatus(fn) {

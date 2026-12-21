@@ -13,6 +13,9 @@
   let hasData = false;
   let initialRendered = false;
   let remoteLoaded = false;
+  let BOARD_CARDS = [];
+  let BOARD_STATUS = 'loading';
+  let FLOW_BY_INV = new Map();
 
   const TODAY = (() => {
     const d = new Date();
@@ -43,6 +46,22 @@
     'De baja': 'st-baja'
   };
   const CRIT_ORDER = ['Alta', 'Media', 'Baja'];
+
+  const FLOW_STAGES = {
+    inicio: { n: 'Inicio', c: '#7d93a3' },
+    aviso: { n: 'Correo de aviso', c: '#4a7fa3' },
+    documento: { n: 'Documento firmado', c: '#4f8d86' },
+    solped: { n: 'SOLPED aprobada', c: '#8176ad' },
+    cotizacion: { n: 'Cotización', c: '#ae853c' },
+    oc: { n: 'OC / OS', c: '#3c7c9c' },
+    certificado: { n: 'Certificado de licencia', c: '#5f8a68' },
+    instalacion: { n: 'Confirmación de instalación', c: '#4f8a6e' },
+    conformidad: { n: 'Generación de conformidad', c: '#ab6057' },
+    conformidad_firmada: { n: 'Conformidad firmada', c: '#8d5148' },
+    hes: { n: 'HES', c: '#6c8b57' },
+    factura: { n: 'Factura', c: '#2c6f5c' }
+  };
+  const FLOW_ORDER = Object.keys(FLOW_STAGES);
 
   /* ------------------------------------------------------------------ */
   /* Utilidades                                                          */
@@ -196,14 +215,16 @@
     area: '',
     type: '',
     sem: '',
-    sortKey: 'name',
+    dateFrom: '',
+    dateTo: '',
+    sortKey: 'expiry',
     sortDir: 'asc',
     page: 1,
     pageSize: 50
   };
 
   const DEFAULT_DIR = {
-    name: 'asc', stage: 'asc', owner: 'asc', vendor: 'asc', crit: 'asc',
+    name: 'asc', stage: 'asc', flow: 'asc', owner: 'asc', vendor: 'asc', crit: 'asc',
     qty: 'desc', priceME: 'desc', activation: 'asc', expiry: 'asc'
   };
 
@@ -221,9 +242,69 @@
     return m;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Vínculo con el flujo por etapas (boards/software)                   */
+  /* ------------------------------------------------------------------ */
+  function flowKeysForCard(card) {
+    const keys = [];
+    const add = (value) => {
+      if (value == null) return;
+      const key = String(value).trim();
+      if (key) keys.push(key);
+    };
+    add(card && card.inventoryId);
+    if (card && Array.isArray(card.inventoryIds)) card.inventoryIds.forEach(add);
+    return [...new Set(keys)];
+  }
+
+  function rebuildFlowMap() {
+    const map = new Map();
+    (BOARD_CARDS || []).forEach((card) => {
+      if (!card || typeof card !== 'object') return;
+      flowKeysForCard(card).forEach((key) => {
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(card);
+      });
+    });
+    FLOW_BY_INV = map;
+  }
+
+  function flowCardsFor(it) {
+    return FLOW_BY_INV.get(String(it.id)) || [];
+  }
+
+  function flowStageMeta(card) {
+    const id = card && card.stage;
+    return FLOW_STAGES[id] || { n: String(id || 'Sin etapa'), c: '#7d93a3' };
+  }
+
+  function flowSummary(it) {
+    if (BOARD_STATUS === 'loading') {
+      return { cards: [], label: 'Consultando…', state: 'loading' };
+    }
+    if (BOARD_STATUS === 'error') {
+      return { cards: [], label: 'Sin conexión', state: 'error' };
+    }
+    const cards = flowCardsFor(it);
+    if (!cards.length) return { cards, label: 'No', state: 'no' };
+    return {
+      cards,
+      label: 'Sí',
+      state: 'yes',
+      stages: cards.map((c) => flowStageMeta(c).n).join(' · ')
+    };
+  }
+
+  function flowDetailText(cards) {
+    return cards.map((c) => {
+      const stage = flowStageMeta(c).n;
+      return `${c.name || 'Tarjeta'} · ${stage}${c.period ? ` · ${c.period}` : ''}`;
+    }).join(' · ');
+  }
+
   function hasActiveFilters() {
     return Boolean(state.query.trim() || state.status || state.req || state.crit ||
-      state.area || state.type || state.sem);
+      state.area || state.type || state.sem || state.dateFrom || state.dateTo);
   }
 
   function filteredSorted() {
@@ -238,6 +319,12 @@
         else if (!it._areas.includes(state.area)) return false;
       }
       if (state.sem && it._sem !== state.sem) return false;
+      if (state.dateFrom || state.dateTo) {
+        if (!it._expDate) return false;
+        const exp = String(it.expiry || '').slice(0, 10);
+        if (state.dateFrom && exp < state.dateFrom) return false;
+        if (state.dateTo && exp > state.dateTo) return false;
+      }
       if (q && !it._text.includes(q)) return false;
       return true;
     });
@@ -248,6 +335,13 @@
     const val = (it) => {
       switch (key) {
         case 'stage': return STAGE_SORT[it.stage] != null ? STAGE_SORT[it.stage] : null;
+        case 'flow': {
+          if (BOARD_STATUS !== 'ready') return null;
+          const cards = flowCardsFor(it);
+          if (!cards.length) return FLOW_ORDER.length + 1;
+          const idx = FLOW_ORDER.indexOf(cards[0].stage);
+          return idx < 0 ? FLOW_ORDER.length : idx;
+        }
         case 'owner': return it._ownerDisplayList[0] || null;
         case 'vendor': return it.vendor && it.vendor !== 'Sin definir' ? it.vendor : null;
         case 'crit': return CRIT_SORT[it.crit] != null ? CRIT_SORT[it.crit] : null;
@@ -479,6 +573,10 @@
     $('#inv-crit').value = state.crit;
     $('#inv-area').value = state.area;
     $('#inv-type').value = state.type;
+    const from = $('#inv-date-from');
+    if (from && from.value !== state.dateFrom) from.value = state.dateFrom;
+    const to = $('#inv-date-to');
+    if (to && to.value !== state.dateTo) to.value = state.dateTo;
   }
 
   /* ------------------------------------------------------------------ */
@@ -648,6 +746,24 @@
     return `${date}<span class="exp-tag ok">Vigente</span>`;
   }
 
+  function flowCell(it) {
+    if (BOARD_STATUS === 'loading') {
+      return '<span class="flow-no muted">…</span><div class="cell-sub">Consultando flujo</div>';
+    }
+    if (BOARD_STATUS === 'error') {
+      return '<span class="flow-no muted" title="No se pudo leer el tablero boards/software">—</span><div class="cell-sub">Sin conexión</div>';
+    }
+    const cards = flowCardsFor(it);
+    if (!cards.length) {
+      return '<span class="flow-no">No</span><div class="cell-sub">Fuera del flujo</div>';
+    }
+    const stage = flowStageMeta(cards[0]);
+    const detail = flowDetailText(cards);
+    const more = cards.length > 1 ? ` +${cards.length - 1}` : '';
+    return `<span class="flow-yes" title="${esc(detail)}">Sí${more}</span>
+      <div class="cell-sub cell-ellipsis" title="${esc(detail)}"><span class="flow-stage" style="--fc:${stage.c}">${esc(stage.n)}</span></div>`;
+  }
+
   function rowHTML(it) {
     const name = it.name || '(Sin nombre)';
     const vendor = it.vendor || 'Sin definir';
@@ -681,6 +797,7 @@
         <span class="pill ${stageClass(it.stage)}">${esc(it.stage || '—')}</span>
         <div class="cell-sub cell-ellipsis" title="${esc(it.req)}">${esc(it.req)}</div>
       </td>
+      <td class="col-flow">${flowCell(it)}</td>
       <td class="col-owner">
         <div class="cell-strong cell-ellipsis" title="${esc(ownerTitle)}">${esc(ownerMain)}${extra}</div>
         <div class="cell-sub cell-ellipsis" title="${esc(areas.join(' · ') || 'Sin área asignada')}">${esc(areaMain)}</div>
@@ -729,7 +846,9 @@
 
     updateSortUI();
 
-    const base = `${fmtInt(ITEMS.length)} licencias consolidadas · ${fmtInt(TOTAL_REGISTROS)} registros en la vista`;
+    const linkedFlow = BOARD_STATUS === 'ready' ? ITEMS.filter((it) => flowCardsFor(it).length).length : 0;
+    const flowText = BOARD_STATUS === 'ready' ? ` · ${fmtInt(linkedFlow)} en flujo por etapas` : '';
+    const base = `${fmtInt(ITEMS.length)} licencias consolidadas · ${fmtInt(TOTAL_REGISTROS)} registros en la vista${flowText}`;
     $('#inv-listing-sub').textContent = hasActiveFilters() ? `${base} · ${fmtInt(total)} coinciden con los filtros` : base;
 
     $('#inv-range').textContent = total
@@ -763,6 +882,8 @@
     state.area = '';
     state.type = '';
     state.sem = '';
+    state.dateFrom = '';
+    state.dateTo = '';
     state.page = 1;
   }
 
@@ -799,26 +920,34 @@
   function exportCSV() {
     const list = filteredSorted();
     const head = [
-      'ID', 'Software', 'Estado licencia', 'Etapa requerimiento', 'Criticidad',
+      'ID', 'Software', 'Estado licencia', 'Etapa requerimiento', 'En flujo por etapas', 'Etapa del flujo', 'Tarjeta del flujo', 'Criticidad',
       'Tipo desarrollo', 'Tipo licencia', 'Tipo adquisición', 'Tipo asignación',
       'Proveedor', 'País proveedor', 'Fabricante', 'País fabricante', 'Código inventario',
       'Key users', 'Áreas', 'Cantidad', 'Precio ME (US$)', 'Precio MN (S/)',
       'Fecha activación', 'Fecha vencimiento', 'Estado vencimiento', 'Días restantes', 'Registros en la vista'
     ];
-    const rows = list.map((it) => [
-      it.id, it.name, it.stage, it.req, it.crit, it.dev, it.type, it.acq, it.assign,
-      it.vendor, it.vendorCountry, it.maker, it.makerCountry, it.inv,
-      it._owners.map((o) => `${o.name || 'Sin key user'}${o.area ? ` (${o.area})` : ''}`).join(' | '),
-      it._areas.join(' | '),
-      it.qty == null ? '' : it.qty,
-      Number(it.priceME) || 0,
-      Number(it.priceMN) || 0,
-      it.activation || '',
-      it._expDate ? it.expiry : '',
-      SEM[it._sem].label,
-      it._days == null ? '' : it._days,
-      it.records || 1
-    ]);
+    const rows = list.map((it) => {
+      const flow = flowSummary(it);
+      const stages = flow.cards.map((c) => flowStageMeta(c).n).join(' | ');
+      const cardNames = flow.cards.map((c) => `${c.name || 'Tarjeta'}${c.period ? ` (${c.period})` : ''}`).join(' | ');
+      return [
+        it.id, it.name, it.stage, it.req,
+        flow.state === 'yes' ? 'Sí' : flow.state === 'no' ? 'No' : '',
+        stages, cardNames,
+        it.crit, it.dev, it.type, it.acq, it.assign,
+        it.vendor, it.vendorCountry, it.maker, it.makerCountry, it.inv,
+        it._owners.map((o) => `${o.name || 'Sin key user'}${o.area ? ` (${o.area})` : ''}`).join(' | '),
+        it._areas.join(' | '),
+        it.qty == null ? '' : it.qty,
+        Number(it.priceME) || 0,
+        Number(it.priceMN) || 0,
+        it.activation || '',
+        it._expDate ? it.expiry : '',
+        SEM[it._sem].label,
+        it._days == null ? '' : it._days,
+        it.records || 1
+      ];
+    });
 
     const csv = '\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -856,9 +985,14 @@
     const owners = it._owners.length
       ? it._owners.map((o) => `${o.name ? ownerDisplay(o.name) : 'Sin key user'}${o.area ? ` — ${o.area}` : ''}`).join('; ')
       : 'Sin key user asignado';
+    const flow = flowSummary(it);
+    const flowText = flow.state === 'yes'
+      ? `Sí · ${flow.stages}${flow.cards.length ? ` (${flowDetailText(flow.cards)})` : ''}`
+      : flow.state === 'no' ? 'No está en el flujo por etapas' : flow.label;
     return [
       `${it.name} (licencia #${it.id})`,
       `Estado: ${it.stage || '—'} · Requerimiento: ${it.req || '—'} · Semáforo: ${SEM[it._sem].label}`,
+      `Flujo por etapas: ${flowText}`,
       `Key users: ${owners}`,
       `Proveedor: ${it.vendor || '—'} · Fabricante: ${it.maker || '—'}`,
       `Tipo: ${[it.type, it.assign, it.dev].filter(Boolean).join(' · ') || '—'}`,
@@ -881,6 +1015,16 @@
     const expExtra = !it._expDate && it.expiry ? `Valor en BD: ${esc(it.expiry)}` : '';
     const actValue = it._actDate ? esc(fmtDateLong(it.activation)) : '—';
     const actExtra = !it._actDate && it.activation ? `Valor en BD: ${esc(it.activation)}` : '';
+    const flow = flowSummary(it);
+    const flowTag = flow.state === 'yes'
+      ? `<span class="inv-flow-tag is-in">En flujo · ${esc(flow.stages)}</span>`
+      : `<span class="inv-flow-tag">${flow.state === 'no' ? 'Fuera del flujo por etapas' : esc(flow.label)}</span>`;
+    const flowValue = flow.state === 'yes'
+      ? `Sí · ${esc(flow.stages)}`
+      : (flow.state === 'no' ? 'No' : esc(flow.label));
+    const flowExtra = flow.state === 'yes'
+      ? esc(flow.cards.map((c) => `${c.name || 'Tarjeta'}${c.period ? ` (${c.period})` : ''}`).join(' · '))
+      : '';
 
     const ownersHtml = owners.length
       ? `<div class="inv-owner-list">${owners.map((o) => `
@@ -907,10 +1051,12 @@
           <span class="pill ${stageClass(it.stage)}">${esc(it.stage || '—')}</span>
           <span class="pill ${critClass(it.crit)}">Criticidad ${esc(it.crit || '—')}</span>
           <span class="inv-sem-tag" style="--sw:${SEM[it._sem].color}"><i></i>${esc(SEM[it._sem].label)}</span>
+          ${flowTag}
           ${it.records > 1 ? `<span class="inv-rec-tag">${esc(it.records)} registros en la vista</span>` : ''}
         </div>
 
         <div class="inv-detail-grid">
+          ${detailItem('Flujo por etapas', flowValue, flowExtra, true)}
           ${detailItem('Etapa del requerimiento', esc(it.req || '—'))}
           ${detailItem('Semáforo', esc(SEM[it._sem].label))}
           ${detailItem('Días restantes', esc(daysText(it)))}
@@ -993,6 +1139,14 @@
     $('#inv-type').addEventListener('change', (e) => {
       state.type = e.target.value; state.page = 1;
       renderSummary(); renderTableOnly();
+    });
+    $('#inv-date-from').addEventListener('change', (e) => {
+      state.dateFrom = e.target.value; state.page = 1;
+      renderTableOnly();
+    });
+    $('#inv-date-to').addEventListener('change', (e) => {
+      state.dateTo = e.target.value; state.page = 1;
+      renderTableOnly();
     });
 
     // Limpiar filtros
@@ -1170,9 +1324,35 @@
     if (opts.cache !== false) saveCache(data);
   }
 
+  function refreshFlowUI() {
+    if (!hasData) return;
+    renderTableOnly();
+    if (openDetailId != null && $('#inv-scrim') && !$('#inv-scrim').classList.contains('hidden')) {
+      openDetail(openDetailId);
+    }
+  }
+
+  function startBoardWatch() {
+    if (!window.LicenseSync || !window.LicenseSync.watchBoard) return;
+    BOARD_STATUS = 'loading';
+    window.LicenseSync.watchBoard('software', {
+      onData(cards) {
+        BOARD_CARDS = Array.isArray(cards) ? cards : [];
+        BOARD_STATUS = 'ready';
+        rebuildFlowMap();
+        refreshFlowUI();
+      },
+      onError() {
+        BOARD_STATUS = 'error';
+        refreshFlowUI();
+      }
+    });
+  }
+
   function startConnection() {
     if (!window.LicenseSync || !window.LicenseSync.configured) {
       setSyncStatus('local', 'Firestore no configurado · datos locales');
+      BOARD_STATUS = 'error';
       if (!hasData) {
         showState('Firestore no configurado', 'Revisa sync-config.js para conectar el inventario compartido.', { error: true, retry: false });
       }
@@ -1180,6 +1360,7 @@
     }
     if (!hasData) showState('Cargando inventario…', 'Conectando con Firestore (boards/inventario)', { retry: false });
     setSyncStatus('connecting', 'Conectando con Firestore…');
+    startBoardWatch();
     window.LicenseSync.startInventory({
       onData(data) {
         const first = !remoteLoaded;
