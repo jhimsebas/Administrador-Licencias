@@ -177,7 +177,8 @@
 
     <p class="inv-footnote">
       <span>ⓘ</span> Datos compartidos en <b>Firestore</b> (<b>boards/inventario</b>) y actualizados en tiempo real.
-      Los cambios de key user, área, vencimiento, proveedor y criticidad que hagas en el <a href="flujo.html">Flujo por etapas</a> se reflejan aquí automáticamente.
+      Haz clic en una licencia y pulsa <b>Editar</b> para modificar su ficha directamente: los cambios se guardan en Firestore y se replican a las tarjetas vinculadas del flujo.
+      Los cambios de key user, área, vencimiento, proveedor y criticidad que hagas en el <a href="flujo.html">Flujo por etapas</a> también se reflejan aquí automáticamente.
       La columna <b>Flujo por etapas</b> se actualiza en vivo desde los tableros de licencias (<b>boards/software</b>) y certificados SSL (<b>boards/ssl</b>).
       Las fechas placeholder de la BD (1900, 2050, 2099, 2100) y las licencias de tipo <b>Perpetua</b> se muestran como “Sin fecha / perpetua” y no entran en las alertas de vencimiento.
     </p>
@@ -188,7 +189,7 @@
   </div>
   <div class="toast" id="inv-toast"></div>
 
-  <!-- Actualizado 2026-12-22: licencias perpetuas no entran en alertas de vencimiento -->
+  <!-- Actualizado 2026-12-22: edición de licencias desde la ficha del inventario -->
   <script>
     (function () {
       var v = '?v=' + Math.round(new Date(document.lastModified).getTime() / 60000);

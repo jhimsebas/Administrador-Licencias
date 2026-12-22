@@ -13,6 +13,7 @@
   let hasData = false;
   let initialRendered = false;
   let remoteLoaded = false;
+  let suppressInventoryToastUntil = 0;
   const BOARD_FLOWS = ['software', 'ssl'];
   let BOARD_CARDS = { software: [], ssl: [] };
   let BOARD_STATUS = { software: 'loading', ssl: 'loading' };
@@ -1027,7 +1028,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Ficha de detalle                                                    */
+  /* Ficha de detalle (lectura y edición)                                */
   /* ------------------------------------------------------------------ */
   function detailItem(label, value, extra, wide) {
     return `<div class="inv-detail-item${wide ? ' wide' : ''}">
@@ -1067,12 +1068,156 @@
   }
 
   let openDetailId = null;
+  let detailMode = 'view';
+  let detailBaseline = null;
+  let detailSaving = false;
 
-  function openDetail(id) {
-    const it = ITEMS.find((x) => String(x.id) === String(id));
-    if (!it) return;
-    openDetailId = String(it.id);
-    const dialog = $('#inv-dialog');
+  function dateFieldValue(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value == null ? '' : value).trim());
+    if (!m || Number(m[1]) < 1000) return '';
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  }
+
+  function uniqueValues(values) {
+    const set = new Set();
+    values.forEach((value) => {
+      const text = String(value == null ? '' : value).trim();
+      if (text) set.add(text);
+    });
+    return [...set].sort((a, b) => a.localeCompare(b, 'es'));
+  }
+
+  function datalistHtml(id, values) {
+    return `<datalist id="${id}">${uniqueValues(values).map((v) => `<option value="${esc(v)}"></option>`).join('')}</datalist>`;
+  }
+
+  function editDatalistsHtml() {
+    const pick = (key) => RAW.map((l) => (l ? l[key] : ''));
+    const owners = [];
+    const areas = [];
+    RAW.forEach((l) => {
+      if (!l || !Array.isArray(l.owners)) return;
+      l.owners.forEach((o) => {
+        if (!o) return;
+        if (o.name) owners.push(o.name);
+        if (o.area) areas.push(o.area);
+      });
+    });
+    return [
+      datalistHtml('inv-dl-req', pick('req')),
+      datalistHtml('inv-dl-type', pick('type')),
+      datalistHtml('inv-dl-acq', pick('acq')),
+      datalistHtml('inv-dl-assign', pick('assign')),
+      datalistHtml('inv-dl-dev', pick('dev')),
+      datalistHtml('inv-dl-vendor', pick('vendor')),
+      datalistHtml('inv-dl-vcountry', pick('vendorCountry')),
+      datalistHtml('inv-dl-maker', pick('maker')),
+      datalistHtml('inv-dl-mcountry', pick('makerCountry')),
+      datalistHtml('inv-dl-owner', owners),
+      datalistHtml('inv-dl-area', areas)
+    ].join('');
+  }
+
+  function formStateFromItem(it) {
+    return {
+      name: String(it.name || '').trim(),
+      stage: it.stage || 'Activa',
+      req: String(it.req || '').trim(),
+      crit: String(it.crit || '').trim(),
+      type: String(it.type || '').trim(),
+      acq: String(it.acq || '').trim(),
+      assign: String(it.assign || '').trim(),
+      dev: String(it.dev || '').trim(),
+      inv: String(it.inv || '').trim(),
+      qty: it.qty == null || it.qty === '' ? '' : String(it.qty),
+      priceME: Number(it.priceME) || 0,
+      priceMN: Number(it.priceMN) || 0,
+      activation: dateFieldValue(it.activation),
+      expiry: dateFieldValue(it.expiry),
+      vendor: String(it.vendor || '').trim(),
+      vendorCountry: String(it.vendorCountry || '').trim(),
+      maker: String(it.maker || '').trim(),
+      makerCountry: String(it.makerCountry || '').trim(),
+      noRenovar: it.noRenovar === true || it.perpetua === true,
+      owners: (it._owners || []).map((o) => ({
+        name: String(o.name == null ? '' : o.name).trim(),
+        area: String(o.area == null ? '' : o.area).trim()
+      }))
+    };
+  }
+
+  function canonicalFormState(raw) {
+    const textOrNull = (value) => {
+      const text = String(value == null ? '' : value).trim();
+      return text || null;
+    };
+    const parsePrice = (value) => {
+      const text = String(value == null ? '' : value).trim();
+      return text === '' ? 0 : Number(text);
+    };
+    const qtyText = String(raw.qty == null ? '' : raw.qty).trim();
+    return {
+      name: String(raw.name == null ? '' : raw.name).trim(),
+      stage: textOrNull(raw.stage) || 'Activa',
+      req: textOrNull(raw.req),
+      crit: textOrNull(raw.crit),
+      type: textOrNull(raw.type),
+      acq: textOrNull(raw.acq),
+      assign: textOrNull(raw.assign),
+      dev: textOrNull(raw.dev),
+      inv: textOrNull(raw.inv),
+      qty: qtyText === '' ? null : Number(qtyText),
+      priceME: parsePrice(raw.priceME),
+      priceMN: parsePrice(raw.priceMN),
+      activation: textOrNull(raw.activation),
+      expiry: textOrNull(raw.expiry),
+      vendor: textOrNull(raw.vendor),
+      vendorCountry: textOrNull(raw.vendorCountry),
+      maker: textOrNull(raw.maker),
+      makerCountry: textOrNull(raw.makerCountry),
+      noRenovar: raw.noRenovar === true,
+      owners: (Array.isArray(raw.owners) ? raw.owners : [])
+        .map((o) => ({
+          name: textOrNull(o && o.name),
+          area: textOrNull(o && o.area)
+        }))
+        .filter((o) => o.name || o.area)
+    };
+  }
+
+  const DETAIL_FIELD_KEYS = [
+    'name', 'stage', 'req', 'crit', 'type', 'acq', 'assign', 'dev', 'inv',
+    'qty', 'priceME', 'priceMN', 'activation', 'expiry',
+    'vendor', 'vendorCountry', 'maker', 'makerCountry', 'owners'
+  ];
+
+  function diffDetailPatch(base, draft) {
+    const patch = {};
+    DETAIL_FIELD_KEYS.forEach((key) => {
+      if (JSON.stringify(base[key]) !== JSON.stringify(draft[key])) patch[key] = draft[key];
+    });
+    if (base.noRenovar !== draft.noRenovar) {
+      if (draft.noRenovar) {
+        patch.noRenovar = true;
+        patch.perpetua = undefined;
+      } else {
+        patch.noRenovar = undefined;
+        patch.perpetua = undefined;
+      }
+    }
+    return patch;
+  }
+
+  function ownerEditRowHtml(owner) {
+    const o = owner || {};
+    return `<div class="inv-owner-edit" data-owner-row>
+      <input type="text" data-owner-name list="inv-dl-owner" maxlength="120" value="${esc(o.name || '')}" placeholder="Apellidos y nombres" aria-label="Key user" />
+      <input type="text" data-owner-area list="inv-dl-area" maxlength="120" value="${esc(o.area || '')}" placeholder="Área" aria-label="Área" />
+      <button type="button" class="inv-owner-del" data-owner-del aria-label="Quitar key user" title="Quitar key user">×</button>
+    </div>`;
+  }
+
+  function renderViewDetailHtml(it) {
     const owners = it._owners;
     const expValue = it._expDate
       ? esc(fmtDateLong(it.expiry))
@@ -1100,7 +1245,7 @@
           </div>`).join('')}</div>`
       : '<div class="inv-no-owner">Sin key user asignado en la vista.</div>';
 
-    dialog.innerHTML = `
+    return `
       <div class="dialog-head">
         <div>
           <div class="dlg-eyebrow">LICENCIA #${esc(it.id)}${it.inv ? ` · ${esc(it.inv)}` : ''}</div>
@@ -1142,15 +1287,316 @@
         ${ownersHtml}
       </div>
       <div class="dlg-foot">
-        <span class="list-foot">Solo lectura · Firestore · boards/inventario</span>
+        <span class="list-foot">Firestore · boards/inventario · edición en línea</span>
         <div class="right">
           <button type="button" class="btn ghost" data-close>Cerrar</button>
-          <button type="button" class="btn primary" id="inv-copy">Copiar ficha</button>
+          <button type="button" class="btn ghost" id="inv-copy">Copiar ficha</button>
+          <button type="button" class="btn primary" id="inv-edit" title="Editar esta licencia en Firestore">✎ Editar</button>
         </div>
       </div>`;
+  }
 
-    $('#inv-scrim').classList.remove('hidden');
-    dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDetail));
+  function renderEditDetailHtml(it, d) {
+    const stageOpts = STAGE_ORDER.concat(d.stage && !STAGE_ORDER.includes(d.stage) ? [d.stage] : []);
+    const critOpts = CRIT_ORDER.concat(d.crit && !CRIT_ORDER.includes(d.crit) ? [d.crit] : []);
+    const ownerRows = d.owners.map(ownerEditRowHtml).join('');
+    const ownersEmpty = d.owners.length === 0;
+    return `
+      <div class="dialog-head">
+        <div>
+          <div class="dlg-eyebrow">EDITANDO · LICENCIA #${esc(it.id)}${it.inv ? ` · ${esc(it.inv)}` : ''}</div>
+          <h2 id="inv-dlg-title">${esc(it.name)}</h2>
+          <p>Modifica los datos y guarda en Firestore</p>
+        </div>
+        <button type="button" class="x" data-close aria-label="Cerrar">×</button>
+      </div>
+      <form id="inv-edit-form" class="inv-form" novalidate>
+        <div class="dlg-body">
+          <div class="inv-edit-note">
+            Los cambios se guardan en <b>Firestore</b> (<b>boards/inventario</b>) y se replican a las tarjetas vinculadas del flujo por etapas.
+          </div>
+          <div id="inv-form-error" class="inv-form-error hidden" role="alert"></div>
+          <div class="field">
+            <label for="inv-f-name">Nombre de la licencia / software *</label>
+            <input id="inv-f-name" name="name" maxlength="120" value="${esc(d.name)}" placeholder="Ej. MinePlan 3D" />
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-stage">Estado de la licencia</label>
+              <select id="inv-f-stage" name="stage">
+                ${stageOpts.map((s) => `<option value="${esc(s)}"${s === d.stage ? ' selected' : ''}>${esc(s || 'Sin estado')}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="inv-f-req">Etapa del requerimiento</label>
+              <input id="inv-f-req" name="req" list="inv-dl-req" maxlength="120" value="${esc(d.req)}" placeholder="Ej. Sin Definir" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-crit">Criticidad</label>
+              <select id="inv-f-crit" name="crit">
+                <option value=""${d.crit ? '' : ' selected'}>Sin definir</option>
+                ${critOpts.map((c) => `<option value="${esc(c)}"${c === d.crit ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="inv-f-type">Tipo de licencia</label>
+              <input id="inv-f-type" name="type" list="inv-dl-type" maxlength="120" value="${esc(d.type)}" placeholder="Suscripción / Perpetua" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-acq">Tipo de adquisición</label>
+              <input id="inv-f-acq" name="acq" list="inv-dl-acq" maxlength="120" value="${esc(d.acq)}" />
+            </div>
+            <div class="field">
+              <label for="inv-f-assign">Tipo de asignación</label>
+              <input id="inv-f-assign" name="assign" list="inv-dl-assign" maxlength="120" value="${esc(d.assign)}" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-dev">Tipo de desarrollo</label>
+              <input id="inv-f-dev" name="dev" list="inv-dl-dev" maxlength="120" value="${esc(d.dev)}" />
+            </div>
+            <div class="field">
+              <label for="inv-f-inv">Código de inventario</label>
+              <input id="inv-f-inv" name="inv" maxlength="40" value="${esc(d.inv)}" placeholder="SOF-0000" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-qty">Cantidad de licencias</label>
+              <input id="inv-f-qty" name="qty" type="number" min="0" step="1" value="${esc(d.qty)}" placeholder="—" />
+            </div>
+            <div class="field">
+              <label for="inv-f-priceME">Precio ME (US$)</label>
+              <input id="inv-f-priceME" name="priceME" type="number" min="0" step="0.01" value="${esc(d.priceME)}" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-priceMN">Precio MN (S/)</label>
+              <input id="inv-f-priceMN" name="priceMN" type="number" min="0" step="0.01" value="${esc(d.priceMN)}" />
+            </div>
+            <div class="field">
+              <label for="inv-f-vendor">Proveedor</label>
+              <input id="inv-f-vendor" name="vendor" list="inv-dl-vendor" maxlength="120" value="${esc(d.vendor)}" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-vcountry">País del proveedor</label>
+              <input id="inv-f-vcountry" name="vendorCountry" list="inv-dl-vcountry" maxlength="80" value="${esc(d.vendorCountry)}" />
+            </div>
+            <div class="field">
+              <label for="inv-f-maker">Fabricante</label>
+              <input id="inv-f-maker" name="maker" list="inv-dl-maker" maxlength="120" value="${esc(d.maker)}" />
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="inv-f-mcountry">País del fabricante</label>
+              <input id="inv-f-mcountry" name="makerCountry" list="inv-dl-mcountry" maxlength="80" value="${esc(d.makerCountry)}" />
+            </div>
+            <div class="field">
+              <label for="inv-f-activation">Fecha de activación</label>
+              <input id="inv-f-activation" name="activation" type="date" value="${esc(d.activation)}" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="inv-f-expiry">Fecha de vencimiento</label>
+            <input id="inv-f-expiry" name="expiry" type="date" value="${esc(d.expiry)}" />
+          </div>
+          <label class="inv-check" for="inv-f-norenovar">
+            <input id="inv-f-norenovar" name="noRenovar" type="checkbox"${d.noRenovar ? ' checked' : ''} />
+            <span>
+              <b>No requiere renovación</b> (licencia perpetua / sin vencimiento)
+              <small>Si está marcado, la fecha de vencimiento no se usa en alertas ni KPIs. El tipo «Perpetua» también se considera sin vencimiento.</small>
+            </span>
+          </label>
+
+          <h4 class="inv-detail-h">Key users / áreas</h4>
+          <div id="inv-owner-edit" class="inv-owner-edit-list">${ownerRows}</div>
+          <p id="inv-owner-empty" class="inv-no-owner${ownersEmpty ? '' : ' hidden'}">Sin key user asignado. Puedes agregar uno.</p>
+          <button type="button" class="btn ghost inv-owner-add" id="inv-owner-add">+ Agregar key user</button>
+          <p class="inv-form-hint">Cada fila es un key user con su área. Si la licencia tiene tarjetas vinculadas en el flujo, se mantiene sincronizado el responsable correspondiente.</p>
+        </div>
+        <div class="dlg-foot">
+          <span class="list-foot">Editando · Firestore · boards/inventario</span>
+          <div class="right">
+            <button type="button" class="btn ghost" data-cancel-edit>Cancelar</button>
+            <button type="submit" class="btn primary" id="inv-save">Guardar cambios</button>
+          </div>
+        </div>
+      </form>
+      ${editDatalistsHtml()}`;
+  }
+
+  function collectEditForm() {
+    const form = $('#inv-edit-form');
+    if (!form) return null;
+    const value = (name) => {
+      const el = form.querySelector(`[name="${name}"]`);
+      return el ? String(el.value == null ? '' : el.value).trim() : '';
+    };
+    const check = form.querySelector('[name="noRenovar"]');
+    const owners = [...form.querySelectorAll('[data-owner-row]')].map((row) => {
+      const nameEl = row.querySelector('[data-owner-name]');
+      const areaEl = row.querySelector('[data-owner-area]');
+      return {
+        name: nameEl ? String(nameEl.value || '').trim() : '',
+        area: areaEl ? String(areaEl.value || '').trim() : ''
+      };
+    });
+    return {
+      name: value('name'), stage: value('stage'), req: value('req'), crit: value('crit'),
+      type: value('type'), acq: value('acq'), assign: value('assign'), dev: value('dev'),
+      inv: value('inv'), qty: value('qty'), priceME: value('priceME'), priceMN: value('priceMN'),
+      activation: value('activation'), expiry: value('expiry'),
+      vendor: value('vendor'), vendorCountry: value('vendorCountry'),
+      maker: value('maker'), makerCountry: value('makerCountry'),
+      noRenovar: Boolean(check && check.checked),
+      owners
+    };
+  }
+
+  function validateDetailForm(raw, canonical) {
+    if (!raw.name) return { message: 'El nombre de la licencia es obligatorio.', focus: '#inv-f-name' };
+    const qtyText = String(raw.qty == null ? '' : raw.qty).trim();
+    if (qtyText !== '' && (!Number.isFinite(canonical.qty) || !Number.isInteger(canonical.qty) || canonical.qty < 0)) {
+      return { message: 'La cantidad debe ser un número entero mayor o igual a 0.', focus: '#inv-f-qty' };
+    }
+    if (!Number.isFinite(canonical.priceME) || canonical.priceME < 0) {
+      return { message: 'El precio ME debe ser un número mayor o igual a 0.', focus: '#inv-f-priceME' };
+    }
+    if (!Number.isFinite(canonical.priceMN) || canonical.priceMN < 0) {
+      return { message: 'El precio MN debe ser un número mayor o igual a 0.', focus: '#inv-f-priceMN' };
+    }
+    if (raw.activation && !/^\d{4}-\d{2}-\d{2}$/.test(raw.activation)) {
+      return { message: 'La fecha de activación no es válida.', focus: '#inv-f-activation' };
+    }
+    if (raw.expiry && !/^\d{4}-\d{2}-\d{2}$/.test(raw.expiry)) {
+      return { message: 'La fecha de vencimiento no es válida.', focus: '#inv-f-expiry' };
+    }
+    const badOwner = raw.owners.findIndex((o) => !o.name && o.area);
+    if (badOwner >= 0) {
+      const rows = document.querySelectorAll('#inv-owner-edit [data-owner-row]');
+      const input = rows[badOwner] && rows[badOwner].querySelector('[data-owner-name]');
+      if (input) input.focus();
+      return { message: 'Completa el nombre del key user o quita la fila con solo área.' };
+    }
+    return null;
+  }
+
+  function isDetailDirty() {
+    if (detailMode !== 'edit' || !detailBaseline) return false;
+    const raw = collectEditForm();
+    if (!raw) return false;
+    const draft = canonicalFormState(raw);
+    return Object.keys(diffDetailPatch(detailBaseline, draft)).length > 0;
+  }
+
+  function setFormError(message) {
+    const box = $('#inv-form-error');
+    if (!box) return;
+    if (!message) {
+      box.textContent = '';
+      box.classList.add('hidden');
+      return;
+    }
+    box.textContent = message;
+    box.classList.remove('hidden');
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function saveDetailForm() {
+    if (detailSaving || !openDetailId) return;
+    const raw = collectEditForm();
+    if (!raw) return;
+    const draft = canonicalFormState(raw);
+    setFormError('');
+    const invalid = validateDetailForm(raw, draft);
+    if (invalid) {
+      setFormError(invalid.message);
+      const target = invalid.focus ? document.querySelector(invalid.focus) : null;
+      if (target) target.focus();
+      return;
+    }
+    if (!detailBaseline) detailBaseline = draft;
+    const patch = diffDetailPatch(detailBaseline, draft);
+    if (!Object.keys(patch).length) {
+      showToast('Sin cambios');
+      openDetail(openDetailId, { mode: 'view' });
+      return;
+    }
+
+    const saveBtn = $('#inv-save');
+    detailSaving = true;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Guardando…';
+    }
+    // El snapshot local de Firestore puede llegar antes de que resuelva la
+    // transacción; silenciar su aviso desde ahora para no duplicar el toast.
+    suppressInventoryToastUntil = Date.now() + 5000;
+    try {
+      if (!window.LicenseSync || !window.LicenseSync.updateInventoryLicense) {
+        throw new Error('La conexión con Firestore no está disponible');
+      }
+      const result = await window.LicenseSync.updateInventoryLicense(openDetailId, patch);
+      if (!result || !result.changedFields || !result.changedFields.length) {
+        suppressInventoryToastUntil = 0;
+        detailSaving = false;
+        showToast('Sin cambios');
+        openDetail(openDetailId, { mode: 'view', force: true });
+        return;
+      }
+      const updated = result && result.licencia ? result.licencia : null;
+      if (updated) {
+        RAW = RAW.map((l) => (String(l.id) === String(updated.id) ? updated : l));
+      }
+      const linked = result && Number(result.linkedCards) > 0
+        ? ` · ${result.linkedCards} tarjeta${result.linkedCards === 1 ? '' : 's'} del flujo actualizada${result.linkedCards === 1 ? '' : 's'}`
+        : '';
+      detailSaving = false;
+      detailMode = 'view';
+      detailBaseline = null;
+      if (updated) applyData({ meta: META, licencias: RAW }, { silent: true });
+      else openDetail(openDetailId, { mode: 'view', force: true });
+      showToast(`Licencia actualizada${linked}`);
+    } catch (error) {
+      suppressInventoryToastUntil = 0;
+      console.error('No se pudo actualizar la licencia:', error);
+      detailSaving = false;
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Guardar cambios';
+      }
+      const reason = error && error.message ? error.message : 'Error inesperado';
+      setFormError(`No se pudo guardar: ${reason}`);
+      showToast('No se pudo guardar en Firestore');
+    }
+  }
+
+  function requestCloseDetail() {
+    if (detailSaving) return;
+    if (detailMode === 'edit' && isDetailDirty()) {
+      if (!window.confirm('Hay cambios sin guardar. ¿Descartar los cambios?')) return;
+    }
+    closeDetail();
+  }
+
+  function requestCancelEdit() {
+    if (!openDetailId || detailSaving) return;
+    if (isDetailDirty() && !window.confirm('Hay cambios sin guardar. ¿Descartar los cambios?')) return;
+    openDetail(openDetailId, { mode: 'view' });
+  }
+
+  function bindDetailView(it) {
+    const dialog = $('#inv-dialog');
+    dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', requestCloseDetail));
     const copyBtn = dialog.querySelector('#inv-copy');
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
@@ -1158,14 +1604,87 @@
         showToast(ok ? 'Ficha copiada' : 'No se pudo copiar la ficha');
       });
     }
-    const closeBtn = dialog.querySelector('.x');
-    if (closeBtn) setTimeout(() => closeBtn.focus(), 30);
+    const editBtn = dialog.querySelector('#inv-edit');
+    if (editBtn) editBtn.addEventListener('click', () => openDetail(it.id, { mode: 'edit' }));
+  }
+
+  function bindDetailEdit() {
+    const dialog = $('#inv-dialog');
+    const form = dialog.querySelector('#inv-edit-form');
+    if (!form) return;
+    dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', requestCloseDetail));
+    const cancel = dialog.querySelector('[data-cancel-edit]');
+    if (cancel) cancel.addEventListener('click', requestCancelEdit);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveDetailForm();
+    });
+    const addBtn = dialog.querySelector('#inv-owner-add');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        const list = dialog.querySelector('#inv-owner-edit');
+        const empty = dialog.querySelector('#inv-owner-empty');
+        if (!list) return;
+        list.insertAdjacentHTML('beforeend', ownerEditRowHtml(null));
+        if (empty) empty.classList.add('hidden');
+        const rows = list.querySelectorAll('[data-owner-row]');
+        const last = rows[rows.length - 1];
+        const input = last && last.querySelector('[data-owner-name]');
+        if (input) input.focus();
+      });
+    }
+    const list = dialog.querySelector('#inv-owner-edit');
+    if (list) {
+      list.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-owner-del]');
+        if (!btn) return;
+        const row = btn.closest('[data-owner-row]');
+        if (row) row.remove();
+        const empty = dialog.querySelector('#inv-owner-empty');
+        if (empty) empty.classList.toggle('hidden', list.querySelectorAll('[data-owner-row]').length > 0);
+      });
+    }
+  }
+
+  function openDetail(id, opts) {
+    opts = opts || {};
+    const it = ITEMS.find((x) => String(x.id) === String(id));
+    if (!it) return;
+    const idStr = String(it.id);
+    const sameId = openDetailId === idStr;
+    const modeRequested = opts.mode === 'edit' || opts.mode === 'view';
+    if (modeRequested) detailMode = opts.mode;
+    else if (!sameId) detailMode = 'view';
+    // Mientras se edita, no pisar el formulario con actualizaciones en vivo.
+    if (sameId && detailMode === 'edit' && !opts.force && !modeRequested) return;
+
+    openDetailId = idStr;
+    detailSaving = false;
+    const dialog = $('#inv-dialog');
+    if (detailMode === 'edit') {
+      const state = formStateFromItem(it);
+      detailBaseline = canonicalFormState(state);
+      dialog.innerHTML = renderEditDetailHtml(it, state);
+      bindDetailEdit();
+    } else {
+      detailBaseline = null;
+      dialog.innerHTML = renderViewDetailHtml(it);
+      bindDetailView(it);
+    }
+    $('#inv-scrim').classList.remove('hidden');
+    const focusTarget = detailMode === 'edit'
+      ? dialog.querySelector('#inv-f-name')
+      : dialog.querySelector('.x');
+    if (focusTarget) setTimeout(() => focusTarget.focus(), 30);
   }
 
   function closeDetail() {
     const scrim = $('#inv-scrim');
     const dialog = $('#inv-dialog');
     openDetailId = null;
+    detailMode = 'view';
+    detailBaseline = null;
+    detailSaving = false;
     if (!scrim || scrim.classList.contains('hidden')) return;
     scrim.classList.add('hidden');
     if (dialog) dialog.innerHTML = '';
@@ -1301,10 +1820,14 @@
 
     // Cerrar ficha
     $('#inv-scrim').addEventListener('click', (e) => {
-      if (e.target === $('#inv-scrim')) closeDetail();
+      if (e.target === $('#inv-scrim')) requestCloseDetail();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeDetail();
+      if (e.key !== 'Escape') return;
+      const scrim = $('#inv-scrim');
+      if (!scrim || scrim.classList.contains('hidden')) return;
+      if (detailMode === 'edit') requestCancelEdit();
+      else closeDetail();
     });
   }
 
@@ -1379,8 +1902,14 @@
     showContent();
     renderSummary();
     renderTableOnly();
-    if (openDetailId != null && $('#inv-scrim') && !$('#inv-scrim').classList.contains('hidden')) {
-      openDetail(openDetailId);
+    const scrim = $('#inv-scrim');
+    if (openDetailId != null && scrim && !scrim.classList.contains('hidden')) {
+      if (detailMode === 'edit') {
+        // Si la licencia desapareció del inventario, cerrar la ficha.
+        if (!ITEMS.some((x) => String(x.id) === openDetailId)) closeDetail();
+      } else {
+        openDetail(openDetailId);
+      }
     }
     if (initialRendered && !opts.silent) showToast('Inventario actualizado desde Firestore');
     initialRendered = true;
@@ -1390,7 +1919,8 @@
   function refreshFlowUI() {
     if (!hasData) return;
     renderTableOnly();
-    if (openDetailId != null && $('#inv-scrim') && !$('#inv-scrim').classList.contains('hidden')) {
+    const scrim = $('#inv-scrim');
+    if (openDetailId != null && scrim && !scrim.classList.contains('hidden') && detailMode !== 'edit') {
       openDetail(openDetailId);
     }
   }
@@ -1432,7 +1962,9 @@
       onData(data) {
         const first = !remoteLoaded;
         remoteLoaded = true;
-        applyData(data, { silent: first });
+        const silent = first || Date.now() < suppressInventoryToastUntil;
+        if (silent) suppressInventoryToastUntil = 0;
+        applyData(data, { silent });
         setSyncStatus('live', 'Firestore · En línea');
       },
       onStatus(state, text) {

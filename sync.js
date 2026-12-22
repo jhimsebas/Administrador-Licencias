@@ -457,6 +457,243 @@
     });
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Edición directa del inventario (boards/inventario) → tableros       */
+  /* ------------------------------------------------------------------ */
+  function cardLinkIds(card) {
+    const ids = new Set();
+    if (!card) return ids;
+    if (card.inventoryId != null && String(card.inventoryId) !== '') ids.add(String(card.inventoryId));
+    if (Array.isArray(card.inventoryIds)) {
+      card.inventoryIds.forEach((v) => {
+        if (v != null && String(v) !== '') ids.add(String(v));
+      });
+    }
+    return ids;
+  }
+
+  function stripCertPrefix(name) {
+    return String(name == null ? '' : name)
+      .trim()
+      .replace(/^certificado\s+ssl\s*[-–—:]\s*/i, '')
+      .trim();
+  }
+
+  function cardNameMatches(card, flow, invName) {
+    const cardKey = normKey(card && card.name);
+    if (!cardKey) return false;
+    const invKey = normKey(invName);
+    if (!invKey) return false;
+    if (invKey === cardKey) return true;
+    if (flow === 'ssl' && normKey(stripCertPrefix(invName)) === cardKey) return true;
+    return false;
+  }
+
+  function valueForCard(key, value) {
+    if (key === 'priceME' || key === 'priceMN') return Number(value) || 0;
+    if (key === 'qty') return value == null || value === '' ? 0 : Number(value);
+    if (value == null) return '';
+    return String(value);
+  }
+
+  /*
+   * Encuentra el key user del inventario que corresponde a una tarjeta.
+   * Si la licencia no tiene dueños devuelve vacío para limpiar la tarjeta;
+   * si hay varios y no se puede emparejar devuelve null para no tocarla.
+   */
+  function ownerTargetForCard(card, oldOwners, newOwners) {
+    if (!newOwners.length) return { name: '', area: '' };
+    const cardOwner = String(card && card.owner != null ? card.owner : '').trim();
+    if (!cardOwner) return newOwners.length === 1 ? newOwners[0] : null;
+    let idx = matchOwnerIndex(cardOwner, oldOwners);
+    if (idx < 0 && oldOwners.length === 1) idx = 0;
+    if (idx < 0) {
+      const direct = matchOwnerIndex(cardOwner, newOwners);
+      return direct >= 0 ? newOwners[direct] : (newOwners.length === 1 ? newOwners[0] : null);
+    }
+    const oldName = oldOwners[idx] && oldOwners[idx].name;
+    if (oldName) {
+      const same = newOwners.findIndex((o) => normKey(o && o.name) === normKey(oldName));
+      if (same >= 0) return newOwners[same];
+    }
+    if (newOwners.length === oldOwners.length) return newOwners[idx];
+    if (newOwners.length === 1) return newOwners[0];
+    return null;
+  }
+
+  /*
+   * Actualiza una licencia en boards/inventario y empuja los campos
+   * modificados a las tarjetas vinculadas de boards/software y boards/ssl.
+   * `patch` contiene solo los campos que cambiaron; un valor undefined
+   * elimina la propiedad (p. ej. quitar noRenovar / perpetua).
+   * En tarjetas vinculadas a varias licencias (inventoryIds con más de un
+   * id) no se envían nombre, cantidad ni precios porque son agregados.
+   */
+  async function updateInventoryLicense(id, patch) {
+    if (!config) throw new Error('Firestore no configurado');
+    if (!patch || typeof patch !== 'object') throw new Error('Datos inválidos');
+    if (!db) await connect();
+    const { doc, runTransaction, serverTimestamp } = fns;
+    const invRef = doc(db, COLLECTION, INVENTORY_DOC);
+    const boardRefs = {
+      software: doc(db, COLLECTION, 'software'),
+      ssl: doc(db, COLLECTION, 'ssl')
+    };
+
+    return runTransaction(db, async (tx) => {
+      const invSnap = await tx.get(invRef);
+      if (!invSnap.exists()) throw new Error('No existe boards/inventario en Firestore');
+      const data = invSnap.data() || {};
+      const list = Array.isArray(data.licencias) ? data.licencias.slice() : [];
+      const index = list.findIndex((l) => String(l.id) === String(id));
+      if (index < 0) throw new Error(`La licencia #${id} ya no existe en el inventario`);
+
+      const current = list[index] || {};
+      const next = { ...current };
+      const changed = [];
+      Object.keys(patch).forEach((key) => {
+        const value = patch[key];
+        if (value === undefined) {
+          if (Object.prototype.hasOwnProperty.call(next, key)) {
+            delete next[key];
+            changed.push(key);
+          }
+          return;
+        }
+        const before = current[key] == null ? null : current[key];
+        const after = value == null ? null : value;
+        if (JSON.stringify(before) === JSON.stringify(after)) return;
+        next[key] = value;
+        changed.push(key);
+      });
+
+      if (!changed.length) {
+        return { licencia: next, changedFields: [], linkedCards: 0 };
+      }
+
+      const changedSet = new Set(changed);
+      const invId = String(current.id);
+      const now = new Date().toISOString();
+      const swSnap = await tx.get(boardRefs.software);
+      const sslSnap = await tx.get(boardRefs.ssl);
+      const snaps = { software: swSnap, ssl: sslSnap };
+      const updates = [];
+      let linkedCards = 0;
+
+      Object.keys(snaps).forEach((flow) => {
+        const snap = snaps[flow];
+        if (!snap.exists()) return;
+        const bdata = snap.data() || {};
+        const cards = Array.isArray(bdata.cards) ? bdata.cards : [];
+        if (!cards.length) return;
+
+        let fallbackCard = null;
+        const unlinkedMatches = cards.filter((card) => {
+          if (!card || typeof card !== 'object') return false;
+          if (cardLinkIds(card).size) return false;
+          return cardNameMatches(card, flow, current.name);
+        });
+        if (unlinkedMatches.length === 1) fallbackCard = unlinkedMatches[0];
+
+        let boardChanged = false;
+        const nextCards = cards.map((original) => {
+          if (!original || typeof original !== 'object') return original;
+          const ids = cardLinkIds(original);
+          const linked = ids.has(invId) || original === fallbackCard;
+          if (!linked) return original;
+
+          const multi = ids.size > 1;
+          const card = { ...original };
+          let cardChanged = false;
+          const setCard = (key, value) => {
+            const before = card[key];
+            let same;
+            if (typeof value === 'number' || typeof before === 'number') {
+              same = Number(before) === Number(value);
+            } else {
+              same = String(before == null ? '' : before).trim() === String(value == null ? '' : value).trim();
+            }
+            if (same) return;
+            card[key] = value;
+            cardChanged = true;
+          };
+
+          if (original === fallbackCard && !ids.size) {
+            const numericId = Number(current.id);
+            card.inventoryId = Number.isFinite(numericId) ? numericId : current.id;
+            cardChanged = true;
+          }
+
+          if (changedSet.has('name') && !multi) {
+            const desired = flow === 'ssl' ? stripCertPrefix(next.name) : String(next.name || '').trim();
+            if (desired) setCard('name', desired);
+          }
+          if (changedSet.has('owners')) {
+            const oldOwners = Array.isArray(current.owners) ? current.owners.filter(Boolean) : [];
+            const newOwners = Array.isArray(next.owners) ? next.owners.filter(Boolean) : [];
+            const target = ownerTargetForCard(original, oldOwners, newOwners);
+            if (target) {
+              setCard('owner', target.name || '');
+              setCard('area', target.area || '');
+            }
+          }
+
+          if (flow === 'ssl') {
+            const map = { expiry: 'expiry', vendor: 'vendor', crit: 'priority', stage: 'status' };
+            Object.keys(map).forEach((key) => {
+              if (changedSet.has(key)) setCard(map[key], valueForCard(key, next[key]));
+            });
+          } else {
+            const map = {
+              expiry: 'expiry', vendor: 'vendor', maker: 'manufacturer', inv: 'invCode',
+              qty: 'quantity', type: 'licenseType', assign: 'assignmentType', crit: 'priority',
+              stage: 'status', priceME: 'priceME', priceMN: 'priceMN', activation: 'activation'
+            };
+            Object.keys(map).forEach((key) => {
+              if (!changedSet.has(key)) return;
+              if (multi && (key === 'qty' || key === 'priceME' || key === 'priceMN')) return;
+              setCard(map[key], valueForCard(key, next[key]));
+            });
+          }
+
+          if (!cardChanged) return original;
+          card.updated = now;
+          if (!Array.isArray(card.history)) card.history = [];
+          card.history.unshift({
+            stage: card.stage,
+            at: now,
+            text: 'Datos actualizados desde el inventario.'
+          });
+          if (card.history.length > 40) card.history.length = 40;
+          boardChanged = true;
+          linkedCards += 1;
+          return card;
+        });
+
+        if (boardChanged) {
+          updates.push({
+            ref: boardRefs[flow],
+            data: {
+              cards: nextCards,
+              updatedAt: serverTimestamp(),
+              updatedBy: clientId
+            }
+          });
+        }
+      });
+
+      list[index] = next;
+      tx.update(invRef, {
+        licencias: list,
+        updatedAt: serverTimestamp(),
+        updatedBy: clientId
+      });
+      updates.forEach((u) => tx.update(u.ref, u.data));
+
+      return { licencia: next, changedFields: changed, linkedCards };
+    });
+  }
+
   window.LicenseSync = {
     configured: Boolean(config),
     start,
@@ -467,6 +704,7 @@
     watchBoard,
     stopBoardWatch,
     syncInventoryFromCard,
+    updateInventoryLicense,
     getStatus() { return { status, text: statusText }; },
     onStatus(fn) {
       statusListeners.push(fn);
