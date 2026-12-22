@@ -55,18 +55,19 @@
 
   const FLOW_STAGES = {
     software: {
-      order: ['inicio', 'aviso', 'documento', 'solped', 'cotizacion', 'oc',
-        'certificado', 'instalacion', 'conformidad', 'conformidad_firmada', 'hes', 'factura'],
+      order: ['inicio', 'aviso', 'documento', 'generar_solped', 'solped', 'cotizacion', 'oc',
+        'conformidad', 'certificado', 'instalacion', 'conformidad_firmada', 'hes', 'factura'],
       meta: {
         inicio: { n: 'Inicio', c: '#7d93a3' },
         aviso: { n: 'Correo de aviso', c: '#4a7fa3' },
         documento: { n: 'Documento firmado', c: '#4f8d86' },
+        generar_solped: { n: 'Generar Solped', c: '#8a78b2' },
         solped: { n: 'SOLPED aprobada', c: '#8176ad' },
         cotizacion: { n: 'Cotización', c: '#ae853c' },
         oc: { n: 'OC / OS', c: '#3c7c9c' },
+        conformidad: { n: 'Generar conformidad', c: '#ab6057' },
         certificado: { n: 'Certificado de licencia', c: '#5f8a68' },
         instalacion: { n: 'Confirmación de instalación', c: '#4f8a6e' },
-        conformidad: { n: 'Generación de conformidad', c: '#ab6057' },
         conformidad_firmada: { n: 'Conformidad firmada', c: '#8d5148' },
         hes: { n: 'HES', c: '#6c8b57' },
         factura: { n: 'Factura', c: '#2c6f5c' }

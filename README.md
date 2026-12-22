@@ -6,7 +6,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
 
 - **`flujo.html`** — Tablero Kanban por etapas (página principal; `index.html` redirige aquí).
   - Dos flujos independientes, con datos y etapas propias: **Licencias software** y **Certificados SSL**.
-  - Licencias: 12 etapas (inicio → correo de aviso → documento firmado → SOLPED → cotización → OC/OS → certificado de licencia → confirmación de instalación → generación de conformidad → conformidad firmada → HES → factura).
+  - Licencias: 13 etapas (inicio → correo de aviso → documento firmado → generar Solped → SOLPED aprobada → cotización → OC/OS → generar conformidad → certificado de licencia → confirmación de instalación → conformidad firmada → HES → factura).
   - Certificados SSL: 7 etapas (inicio → correo de aviso → confirmación de renovación → averiguar precio → pago → emisión de certificado → instalación en servidor).
   - Encabezado por año y mes, arrastrar y soltar tarjetas, botones ‹ › para avanzar/retroceder y edición completa desde el detalle.
   - Alta de licencias o certificados en cualquier etapa, filtros por texto y owner, exportación/importación JSON y restauración de datos.
@@ -22,6 +22,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
   - Tabla de 368 licencias consolidadas (una fila por `inLicencia`, con todos sus key users/áreas), búsqueda sin tildes, filtros por estado, etapa, criticidad, área, tipo y semáforo, orden por columna, paginación, ficha de detalle al hacer clic y exportación a CSV.
   - Los datos viven en **Firestore (`boards/inventario`)** y la página se suscribe en tiempo real: si otra persona edita una tarjeta en el tablero, el inventario se actualiza solo (con respaldo local en `localStorage` si se cae la conexión).
   - Las tarjetas de software del tablero quedan vinculadas a su licencia del inventario (`inventoryId`). Al guardar una tarjeta se replican al inventario los campos editados: key user/área, nombre, vencimiento, proveedor, fabricante, código de inventario, cantidad, tipo de licencia, tipo de asignación, criticidad, estado, precios y fecha de activación. En licencias con varios key users se actualiza solo el que corresponde a la tarjeta y se conservan los demás.
+  - Los certificados SSL también replican al inventario sus campos editados (vencimiento, responsable/área, proveedor, criticidad y nombre), de modo que la fecha de vencimiento del inventario se mantiene sincronizada con el tablero.
   - Ya no depende del CSV ni de un archivo estático. El CSV solo se usó para la carga inicial y, si alguna vez se necesita reemplazar todo el inventario desde una exportación de SQL, está `tools/generar_inventario.py` (ver más abajo). Las fechas placeholder de la BD (1900, 2050, 2099, 2100) se muestran como “Sin fecha / perpetua”.
 - **`seguimiento.html`** — Vista de seguimiento en tabla (referencia anterior).
 - **`server.js`** — Servidor Node/Express opcional y endpoint de diagnóstico `/api/sql-check`.
@@ -51,7 +52,7 @@ En el encabezado aparece el estado: *Solo este equipo*, *Conectando…*, *Guarda
 Detalles del modo compartido:
 
 - Las **tarjetas** (licencias y certificados) se comparten entre todos.
-- El **inventario consolidado** también se comparte: vive en el documento `boards/inventario` y el tablero lo actualiza al guardar tarjetas de licencias de software.
+- El **inventario consolidado** también se comparte: vive en el documento `boards/inventario` y el tablero lo actualiza al guardar tarjetas de licencias de software y certificados SSL.
 - El **mes que estás viendo** es personal de cada navegador: no cambia la vista de los demás.
 - Se guarda un documento por flujo (`boards/software`, `boards/ssl`) y uno para el inventario (`boards/inventario`) en Firestore.
 - Si dos personas editan al mismo tiempo, gana el último guardado (última escritura). Para un equipo pequeño es suficiente; si se necesita más control se puede pasar a un documento por licencia.

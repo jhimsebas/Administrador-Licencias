@@ -343,7 +343,7 @@
    * la tarjeta; los demás se conservan.
    * Devuelve el id de inventario vinculado (o null si no hay coincidencia).
    */
-  async function syncInventoryFromCard(card, patch, previous) {
+  async function syncInventoryFromCard(card, patch, previous, flow) {
     if (!config || !card) return null;
     if (!db) await connect();
     const { doc, runTransaction, serverTimestamp } = fns;
@@ -364,8 +364,12 @@
       if (index < 0) {
         const nameKey = normKey(card.name);
         if (nameKey) {
+          const certKey = flow === 'ssl' ? normKey(`Certificado SSL - ${card.name}`) : '';
           const matches = [];
-          list.forEach((l, i) => { if (normKey(l.name) === nameKey) matches.push(i); });
+          list.forEach((l, i) => {
+            const invKey = normKey(l.name);
+            if (invKey === nameKey || (certKey && invKey === certKey)) matches.push(i);
+          });
           if (matches.length === 1) index = matches[0];
         }
       }
@@ -417,7 +421,14 @@
           }
         }
       }
-      if (flags.name) setField('name', String(card.name || '').trim() || current.name);
+      if (flags.name) {
+        let nextName = String(card.name || '').trim();
+        if (flow === 'ssl' && nextName) {
+          const prefix = /^(certificado\s+ssl\s*[-–—:]\s*)/i.exec(String(current.name || ''));
+          if (prefix && !/^certificado\s+ssl\s*[-–—:]\s*/i.test(nextName)) nextName = prefix[1] + nextName;
+        }
+        setField('name', nextName || current.name);
+      }
       if (flags.expiry) setField('expiry', cleanOptional(card.expiry));
       if (flags.vendor) setField('vendor', cleanOptional(card.vendor));
       if (flags.maker) setField('maker', cleanOptional(card.manufacturer));

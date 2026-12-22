@@ -7,12 +7,13 @@ const SOFTWARE_STAGES = [
   { id: 'inicio',                n: 'Inicio',                   d: 'Pendiente de iniciar gestión',     c: '#7d93a3' },
   { id: 'aviso',                 n: 'Correo de aviso',          d: 'Aviso enviado',                    c: '#4a7fa3' },
   { id: 'documento',             n: 'Documento firmado',        d: 'Formato firmado recibido',         c: '#4f8d86' },
+  { id: 'generar_solped',        n: 'Generar Solped',           d: 'Solicitud de SOLPED generada',     c: '#8a78b2' },
   { id: 'solped',                n: 'SOLPED aprobada',          d: 'Aprobada en SAP',                  c: '#8176ad' },
   { id: 'cotizacion',            n: 'Cotización',               d: 'Recibida / en evaluación',         c: '#ae853c' },
   { id: 'oc',                    n: 'OC / OS',                  d: 'Orden de compra / servicio',       c: '#3c7c9c' },
+  { id: 'conformidad',           n: 'Generar conformidad',      d: 'Conformidad elaborada',            c: '#ab6057' },
   { id: 'certificado',           n: 'Certificado de licencia',  d: 'Licencia / certificado recibido',  c: '#5f8a68' },
   { id: 'instalacion',           n: 'Confirmación de instalación', d: 'Instalación confirmada con el área', c: '#4f8a6e' },
-  { id: 'conformidad',           n: 'Generación de conformidad',d: 'Conformidad elaborada',            c: '#ab6057' },
   { id: 'conformidad_firmada',   n: 'Conformidad firmada',      d: 'Firma del supervisor TICA',        c: '#8d5148' },
   { id: 'hes',                   n: 'HES',                      d: 'Generada en SAP',                  c: '#6c8b57' },
   { id: 'factura',               n: 'Factura',                  d: 'Registrada / pagada',              c: '#2c6f5c' }
@@ -1299,21 +1300,40 @@ function openDialog(cardId, presetStage) {
     target.period = String(data.get('period') || periodKey(state.period));
     target.priority = String(data.get('priority') || 'Media');
     target.note = String(data.get('note') || '').trim();
-    target.manufacturer = String(data.get('manufacturer') || '').trim();
-    target.invCode = String(data.get('invCode') || '').trim();
-    const qty = Number(data.get('quantity'));
-    target.quantity = Number.isFinite(qty) && qty >= 0 ? qty : 0;
-    target.licenseType = String(data.get('licenseType') || '').trim();
-    target.version = String(data.get('version') || '').trim();
-    target.status = String(data.get('status') || 'Activa');
-    target.leadTime = String(data.get('leadTime') || '').trim();
-    target.acquisition = String(data.get('acquisition') || '');
-    target.activation = String(data.get('activation') || '');
-    target.priceMN = Number(data.get('priceMN')) || 0;
-    target.priceME = Number(data.get('priceME')) || 0;
-    target.assignmentType = String(data.get('assignmentType') || '').trim();
-    target.usage = String(data.get('usage') || '').trim();
-    target.description = String(data.get('description') || '').trim();
+    if (!ssl) {
+      target.manufacturer = String(data.get('manufacturer') || '').trim();
+      target.invCode = String(data.get('invCode') || '').trim();
+      const qty = Number(data.get('quantity'));
+      target.quantity = Number.isFinite(qty) && qty >= 0 ? qty : 0;
+      target.licenseType = String(data.get('licenseType') || '').trim();
+      target.version = String(data.get('version') || '').trim();
+      target.status = String(data.get('status') || 'Activa');
+      target.leadTime = String(data.get('leadTime') || '').trim();
+      target.acquisition = String(data.get('acquisition') || '');
+      target.activation = String(data.get('activation') || '');
+      target.priceMN = Number(data.get('priceMN')) || 0;
+      target.priceME = Number(data.get('priceME')) || 0;
+      target.assignmentType = String(data.get('assignmentType') || '').trim();
+      target.usage = String(data.get('usage') || '').trim();
+      target.description = String(data.get('description') || '').trim();
+    } else if (!isEdit) {
+      // Los certificados SSL solo usan los campos básicos; conservan valores
+      // por defecto para que el resto de la ficha no quede indefinido.
+      target.manufacturer = '';
+      target.invCode = '';
+      target.quantity = 1;
+      target.licenseType = '';
+      target.version = '';
+      target.status = 'Activa';
+      target.leadTime = '';
+      target.acquisition = '';
+      target.activation = '';
+      target.priceMN = 0;
+      target.priceME = 0;
+      target.assignmentType = '';
+      target.usage = '';
+      target.description = '';
+    }
     const newStage = selectedStage;
     target.stage = newStage;
     target.updated = now;
@@ -1336,21 +1356,23 @@ function openDialog(cardId, presetStage) {
     render();
     showToast(isEdit ? 'Cambios guardados' : (ssl ? 'Certificado registrado en el flujo' : 'Licencia registrada en el flujo'));
 
-    // Las licencias de software del tablero están vinculadas con el inventario
-    // compartido en Firestore (boards/inventario): solo se envían los campos
-    // que realmente cambiaron en el tablero.
-    if (!ssl && window.LicenseSync && window.LicenseSync.syncInventoryFromCard) {
-      const patch = inventoryPatchFor(previous, target, !isEdit);
+    // Las tarjetas del tablero están vinculadas con el inventario compartido
+    // en Firestore (boards/inventario), tanto licencias como certificados SSL:
+    // solo se envían los campos que realmente cambiaron en el tablero.
+    const flowAtSave = activeFlow;
+    if (window.LicenseSync && window.LicenseSync.syncInventoryFromCard) {
+      const patch = inventoryPatchFor(previous, target, !isEdit, flowAtSave);
       if (patch && (isEdit ? Object.keys(patch).length > 0 : true)) {
-        const flowAtSave = activeFlow;
-        window.LicenseSync.syncInventoryFromCard(target, patch, previous).then((invId) => {
+        window.LicenseSync.syncInventoryFromCard(target, patch, previous, flowAtSave).then((invId) => {
           if (invId == null) return;
           if (String(target.inventoryId == null ? '' : target.inventoryId) !== String(invId)) {
             target.inventoryId = invId;
             if (activeFlow === flowAtSave && state.cards.includes(target)) save();
           }
           if (activeFlow === flowAtSave) {
-            showToast(isEdit ? 'Cambios guardados · Inventario actualizado' : 'Licencia registrada · Inventario actualizado');
+            showToast(isEdit
+              ? 'Cambios guardados · Inventario actualizado'
+              : `${ssl ? 'Certificado' : 'Licencia'} registrada · Inventario actualizado`);
           }
         }).catch((error) => {
           console.error('No se pudo actualizar el inventario:', error);
@@ -1391,8 +1413,9 @@ function hasChanges(before, after) {
  * En una edición solo se envían los que cambiaron; en una tarjeta nueva
  * solo se replica el key user / área para no pisar datos de la vista SQL.
  */
-function inventoryPatchFor(previous, target, isNew) {
-  if (activeFlow !== 'software') return null;
+function inventoryPatchFor(previous, target, isNew, flow) {
+  const flowId = flow || activeFlow;
+  if (flowId !== 'software' && flowId !== 'ssl') return null;
   const patch = {};
   if (isNew) {
     if (target.owner || target.area) patch.owners = true;
