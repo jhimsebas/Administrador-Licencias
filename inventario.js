@@ -189,8 +189,18 @@
   /* ------------------------------------------------------------------ */
   /* Modelo                                                              */
   /* ------------------------------------------------------------------ */
+  /* Una licencia de tipo "Perpetua" no tiene vencimiento aunque la BD
+     traiga una fecha real. También se puede marcar de forma explícita con
+     noRenovar: true (o perpetua: true) en el documento de Firestore. */
+  function esPerpetua(raw) {
+    if (!raw) return false;
+    if (raw.noRenovar === true || raw.perpetua === true) return true;
+    return norm(raw.type).trim() === 'perpetua';
+  }
+
   function catSem(raw) {
     if (raw.stage === 'De baja') return 'baja';
+    if (esPerpetua(raw)) return 'sinfecha';
     const d = parseDate(raw.expiry);
     if (!d) return 'sinfecha';
     const days = diffDays(d);
@@ -202,7 +212,8 @@
 
   function buildItems(rawList) {
     return rawList.map((raw) => {
-    const expDate = parseDate(raw.expiry);
+    const perpetual = esPerpetua(raw);
+    const expDate = perpetual ? null : parseDate(raw.expiry);
     const actDate = parseDate(raw.activation);
     const owners = Array.isArray(raw.owners) ? raw.owners.filter(Boolean) : [];
     const ownerNames = owners.map((o) => o.name).filter(Boolean);
@@ -221,6 +232,7 @@
       _sem: sem,
       _days: expDate ? diffDays(expDate) : null,
       _expDate: expDate,
+      _perpetua: perpetual,
       _actDate: actDate,
       _owners: owners,
       _ownerNames: ownerNames,
@@ -777,7 +789,8 @@
   function expiresCell(it) {
     if (!it._expDate) {
       const rawTitle = it.expiry ? ` title="Valor en BD: ${esc(it.expiry)}"` : '';
-      return `<div class="date muted"${rawTitle}>Sin fecha</div><span class="exp-tag muted">Sin vencimiento</span>`;
+      const label = it._perpetua ? 'Perpetua' : 'Sin fecha';
+      return `<div class="date muted"${rawTitle}>${label}</div><span class="exp-tag muted">Sin vencimiento</span>`;
     }
     const date = `<div class="date">${esc(fmtDate(it.expiry))}</div>`;
     if (it._sem === 'baja') return date;
@@ -1025,7 +1038,7 @@
   }
 
   function daysText(it) {
-    if (it._days == null) return 'Sin fecha válida';
+    if (it._days == null) return it._perpetua ? 'No requiere renovación' : 'Sin fecha válida';
     if (it._days < 0) return `Venció hace ${fmtInt(Math.abs(it._days))} días`;
     if (it._days === 0) return 'Vence hoy';
     return `Faltan ${fmtInt(it._days)} días`;
@@ -1061,7 +1074,9 @@
     openDetailId = String(it.id);
     const dialog = $('#inv-dialog');
     const owners = it._owners;
-    const expValue = it._expDate ? esc(fmtDateLong(it.expiry)) : 'Sin fecha / perpetua';
+    const expValue = it._expDate
+      ? esc(fmtDateLong(it.expiry))
+      : (it._perpetua ? 'Perpetua / sin vencimiento' : 'Sin fecha / perpetua');
     const expExtra = !it._expDate && it.expiry ? `Valor en BD: ${esc(it.expiry)}` : '';
     const actValue = it._actDate ? esc(fmtDateLong(it.activation)) : '—';
     const actExtra = !it._actDate && it.activation ? `Valor en BD: ${esc(it.activation)}` : '';
