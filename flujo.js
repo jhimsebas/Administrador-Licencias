@@ -20,13 +20,14 @@ const SOFTWARE_STAGES = [
 ];
 
 const SSL_STAGES = [
-  { id: 'inicio',        n: 'Inicio',                     d: 'Pendiente de iniciar gestión',  c: '#7d93a3' },
-  { id: 'aviso',         n: 'Correo de aviso',           d: 'Aviso de vencimiento enviado', c: '#4a7fa3' },
-  { id: 'confirmacion',  n: 'Confirmación de renovación', d: 'Renovación confirmada',        c: '#4f8d86' },
-  { id: 'precio',        n: 'Averiguar precio',           d: 'Precio / cotización obtenida', c: '#ae853c' },
-  { id: 'pago',          n: 'Pago',                       d: 'Pago realizado',               c: '#8176ad' },
-  { id: 'emision',       n: 'Emisión de certificado',     d: 'Certificado emitido',          c: '#5f8a68' },
-  { id: 'instalacion',   n: 'Instalación en servidor',    d: 'Certificado instalado',        c: '#2c6f5c' }
+  { id: 'inicio',             n: 'Inicio',                               d: 'Pendiente de iniciar gestión',        c: '#7d93a3' },
+  { id: 'aviso',              n: 'Correo de aviso',                      d: 'Aviso de vencimiento enviado',        c: '#4a7fa3' },
+  { id: 'confirmacion',       n: 'Confirmación de renovación',           d: 'Renovación confirmada',               c: '#4f8d86' },
+  { id: 'csr_deysi',          n: 'Pedir CSR a Deysi',                    d: 'CSR solicitado a Deysi',              c: '#ae853c' },
+  { id: 'csr_jorge',          n: 'Mandar CSR a Jorge Escalante - VLATAM', d: 'CSR enviado a VLATAM',                c: '#8176ad' },
+  { id: 'renovacion_jorge',   n: 'Renovación de certificado por Jorge',  d: 'Certificado en renovación con Jorge', c: '#3c7c9c' },
+  { id: 'emision',            n: 'Emisión de certificado',               d: 'Certificado emitido',                 c: '#5f8a68' },
+  { id: 'instalacion',        n: 'Instalación en servidor',              d: 'Certificado instalado',               c: '#2c6f5c' }
 ];
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -631,7 +632,9 @@ function loadState() {
 const LEGACY_STAGE = {
   verificado: 'certificado',
   conformidad_servicio: 'conformidad',
-  firma: 'conformidad_firmada'
+  firma: 'conformidad_firmada',
+  precio: 'csr_deysi',
+  pago: 'csr_jorge'
 };
 
 const HISTORY_LIMIT = 40;
@@ -915,6 +918,10 @@ function cardHTML(card) {
   const code = card.invCode || card.id;
   const qty = activeFlow !== 'ssl' && Number(card.quantity) > 0 ? ` · ${card.quantity} lic.` : '';
   const vendorFallback = activeFlow === 'ssl' ? 'Emisor por definir' : 'Proveedor por definir';
+  const sslMail = activeFlow === 'ssl' ? sslStageMailConfig[card.stage] : null;
+  const mailTitle = card.stage === 'inicio'
+    ? 'Redactar correo de aviso'
+    : (sslMail ? sslMail.tooltip : '');
 
   return `
     <article class="card" draggable="true" data-id="${esc(card.id)}" style="--accent:${stage.c}" tabindex="0" role="button" aria-label="${esc(card.name)}, etapa ${esc(stage.n)}. Enter para editar.">
@@ -934,6 +941,7 @@ function cardHTML(card) {
         <span class="area" title="${esc(card.area || '')}">${esc(card.area || 'Sin área')}</span>
         <span class="card-tools">
           ${card.stage === 'inicio' ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="Redactar correo de aviso" aria-label="Redactar correo de aviso para ${esc(card.name)}">✉</button>` : ''}
+          ${card.stage !== 'inicio' && sslMail ? `<button type="button" class="mail-btn" data-mail="${esc(card.id)}" title="${esc(mailTitle)}" aria-label="${esc(mailTitle)} para ${esc(card.name)}">✉</button>` : ''}
           ${card.stage === 'aviso' ? `<button type="button" class="team-btn" data-team="${esc(card.id)}" title="Mensaje de seguimiento para Teams" aria-label="Redactar mensaje para Teams sobre ${esc(card.name)}"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false"><path d="M2 2.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6.4L3 14v-2.5H2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>` : ''}
           <span class="arrows">
             <button type="button" data-prev title="Etapa anterior" ${index === 0 ? 'disabled' : ''}>‹</button>
@@ -1024,7 +1032,9 @@ function bindCards() {
     if (mail) mail.addEventListener('click', (e) => {
       e.stopPropagation();
       const card = state.cards.find((c) => c.id === el.dataset.id);
-      if (card) openMailDialog(card);
+      if (!card) return;
+      if (activeFlow === 'ssl' && sslStageMailConfig[card.stage]) openSslStageMailDialog(card, card.stage);
+      else openMailDialog(card);
     });
     const team = el.querySelector('[data-team]');
     if (team) team.addEventListener('click', (e) => {
@@ -1668,37 +1678,41 @@ async function copyRich(html, text) {
   }
 }
 
-function openMailDialog(card) {
-  const isSsl = activeFlow === 'ssl';
-  const subject = isSsl ? sslMailSubject(card) : licMailSubject(card);
-  const bodyHtml = isSsl ? sslMailBodyHtml(card) : licMailBodyHtml(card);
-  const label = isSsl ? certTitle(card) : String(card.name || '').trim();
-  const owner = card.owner ? (isSsl ? ownerDisplay(card.owner) : licGreetingName(card.owner)) : 'Sin owner';
+function openMailComposer(opts) {
   const dialog = $('#dialog');
+  const toField = opts.to != null ? `
+      <div class="field">
+        <label for="mail-to">Para</label>
+        <div class="mail-subject-row">
+          <input id="mail-to" type="text" value="${esc(opts.to)}" autocomplete="off" />
+          <button type="button" class="btn ghost" id="mail-copy-to">Copiar</button>
+        </div>
+      </div>` : '';
   dialog.innerHTML = `
     <div class="dialog-head">
       <div>
-        <div class="dlg-eyebrow">CORREO DE AVISO</div>
-        <h2 id="dlg-title">Redactar correo de aviso</h2>
-        <p>${esc(label)} · ${esc(owner)}</p>
+        <div class="dlg-eyebrow">${esc(opts.eyebrow)}</div>
+        <h2 id="dlg-title">${esc(opts.title)}</h2>
+        <p>${esc(opts.subtitle)}</p>
       </div>
       <button type="button" class="x" data-close aria-label="Cerrar">×</button>
     </div>
     <div class="dlg-body">
+      ${toField}
       <div class="field">
         <label for="mail-subject">Asunto</label>
         <div class="mail-subject-row">
-          <input id="mail-subject" type="text" value="${esc(subject)}" autocomplete="off" />
+          <input id="mail-subject" type="text" value="${esc(opts.subject)}" autocomplete="off" />
           <button type="button" class="btn ghost" id="mail-copy-subject">Copiar</button>
         </div>
       </div>
       <div class="field">
         <label for="mail-body">Texto del correo</label>
-        <div id="mail-body" class="mail-preview" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto del correo">${bodyHtml}</div>
+        <div id="mail-body" class="mail-preview" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto del correo">${opts.bodyHtml}</div>
       </div>
     </div>
     <div class="dlg-foot">
-      <span class="list-foot">Puedes editar el asunto y el texto antes de copiarlos.</span>
+      <span class="list-foot">${esc(opts.hint || 'Puedes editar el asunto y el texto antes de copiarlos.')}</span>
       <div class="right">
         <button type="button" class="btn ghost" data-close>Cerrar</button>
         <button type="button" class="btn primary" id="mail-copy">Copiar texto</button>
@@ -1708,6 +1722,14 @@ function openMailDialog(card) {
   $('#scrim').classList.remove('hidden');
   dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
 
+  const toInput = dialog.querySelector('#mail-to');
+  const copyTo = dialog.querySelector('#mail-copy-to');
+  if (toInput && copyTo) {
+    copyTo.addEventListener('click', async () => {
+      const ok = await copyText(toInput.value);
+      showToast(ok ? 'Destinatario copiado' : 'No se pudo copiar; selecciona el destinatario y usa Ctrl+C');
+    });
+  }
   const subjectInput = dialog.querySelector('#mail-subject');
   const body = dialog.querySelector('#mail-body');
   dialog.querySelector('#mail-copy-subject').addEventListener('click', async () => {
@@ -1717,6 +1739,157 @@ function openMailDialog(card) {
   dialog.querySelector('#mail-copy').addEventListener('click', async () => {
     const ok = await copyRich(body.innerHTML, body.innerText);
     showToast(ok ? 'Texto copiado' : 'No se pudo copiar; selecciona el texto y usa Ctrl+C');
+  });
+}
+
+function openMailDialog(card) {
+  const isSsl = activeFlow === 'ssl';
+  const subject = isSsl ? sslMailSubject(card) : licMailSubject(card);
+  const bodyHtml = isSsl ? sslMailBodyHtml(card) : licMailBodyHtml(card);
+  const label = isSsl ? certTitle(card) : String(card.name || '').trim();
+  const owner = card.owner ? (isSsl ? ownerDisplay(card.owner) : licGreetingName(card.owner)) : 'Sin owner';
+  openMailComposer({
+    eyebrow: 'CORREO DE AVISO',
+    title: 'Redactar correo de aviso',
+    subtitle: `${label} · ${owner}`,
+    subject,
+    bodyHtml,
+    hint: 'Puedes editar el asunto y el texto antes de copiarlos.'
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Mensajes de etapas del flujo de certificados SSL                    */
+/* ------------------------------------------------------------------ */
+const sslStageMailConfig = {
+  csr_deysi: {
+    tooltip: 'Redactar solicitud de CSR a Deysi',
+    eyebrow: 'SOLICITUD DE CSR',
+    heading: 'Pedir CSR a Deysi',
+    to: 'Deysi',
+    subject: 'Solicitud de CSR de certificados SSL próximos a vencer',
+    group: true,
+    hint: 'La lista se genera con los certificados que están en la etapa «Pedir CSR a Deysi». Puedes editar el destinatario, el asunto y el texto antes de copiarlos.'
+  },
+  csr_jorge: {
+    tooltip: 'Redactar envío de CSR a Jorge Escalante (VLATAM)',
+    eyebrow: 'ENVÍO DE CSR A VLATAM',
+    heading: 'Mandar CSR a Jorge Escalante - VLATAM',
+    to: 'jorge@v-latam.com',
+    subject: (domain) => `Envío de CSR para renovación de certificado - ${domain}`,
+    group: false,
+    hint: 'Puedes editar el destinatario, el asunto y el texto antes de copiarlos.'
+  },
+  emision: {
+    tooltip: 'Redactar actualización de certificados a Deysi',
+    eyebrow: 'ACTUALIZACIÓN DE CERTIFICADOS',
+    heading: 'Emisión de certificado',
+    to: 'Deysi',
+    subject: 'Actualización de certificados SSL',
+    group: true,
+    hint: 'La lista se genera con los certificados que están en la etapa «Emisión de certificado». Puedes editar el destinatario, el asunto y el texto antes de copiarlos.'
+  }
+};
+
+function sslCardDomains(card) {
+  return certTitle(card)
+    .split(/[\s,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function sslStageDomains(stageId, fallbackCard) {
+  const cards = state.cards.filter((c) => c && c.stage === stageId);
+  if (fallbackCard && !cards.some((c) => c.id === fallbackCard.id)) cards.push(fallbackCard);
+  const sortKey = (card) => {
+    const first = sslCardDomains(card)[0] || certTitle(card);
+    return first.replace(/^www\./i, '').toLowerCase();
+  };
+  cards.sort((a, b) => {
+    const ea = a.expiry || '9999-12-31';
+    const eb = b.expiry || '9999-12-31';
+    return ea.localeCompare(eb) ||
+      sortKey(a).localeCompare(sortKey(b), 'es') ||
+      certTitle(a).localeCompare(certTitle(b), 'es');
+  });
+  const seen = new Set();
+  const domains = [];
+  cards.forEach((card) => {
+    sslCardDomains(card).forEach((domain) => {
+      const key = domain.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      domains.push(domain);
+    });
+  });
+  return domains;
+}
+
+function sslDomainListHtml(domains) {
+  return `<ul style="margin: 0 0 12px; padding-left: 22px;">${domains.map((domain) =>
+    `<li style="margin-bottom: 6px;">${esc(domain)}</li>`).join('')}</ul>`;
+}
+
+function sslCsrDeysiBodyHtml(domains) {
+  return `<div style="${MAIL_FONT}">
+<p style="margin: 0 0 12px;"><strong>Estimada Deysi,</strong></p>
+<p style="margin: 0 0 8px;">Por favor tu apoyo en proporcionarnos el CSR de los certificados que están próximos a vencer de:</p>
+${sslDomainListHtml(domains)}
+<p style="margin: 0 0 4px;"><strong>Saludos,</strong></p>
+<p style="margin: 0;"><strong>Administrador de Licencias Chinalco.</strong></p>
+</div>`;
+}
+
+function sslCsrJorgeBodyHtml(domain) {
+  return `<div style="${MAIL_FONT}">
+<p style="margin: 0 0 12px;"><strong>Estimado Jorge,</strong></p>
+<p style="margin: 0 0 12px;">Tu apoyo con la gestión de dicho certificado, <strong>${esc(domain)}</strong>.</p>
+<p style="margin: 0 0 4px;"><strong>Saludos,</strong></p>
+<p style="margin: 0;"><strong>Administrador de Licencias Chinalco</strong></p>
+</div>`;
+}
+
+function sslEmisionBodyHtml(domains) {
+  return `<div style="${MAIL_FONT}">
+<p style="margin: 0 0 12px;"><strong>Estimada Deysi,</strong></p>
+<p style="margin: 0 0 8px;">Tu apoyo con la actualización de los certificados,</p>
+${sslDomainListHtml(domains)}
+<p style="margin: 0 0 12px;">Adjunto certificado.</p>
+<p style="margin: 0 0 4px;"><strong>Saludos,</strong></p>
+<p style="margin: 0;"><strong>Administrador de Licencias Chinalco.</strong></p>
+</div>`;
+}
+
+function openSslStageMailDialog(card, stageId) {
+  const config = sslStageMailConfig[stageId];
+  if (!config) {
+    openMailDialog(card);
+    return;
+  }
+  let subject = config.subject;
+  let bodyHtml;
+  let subtitle;
+  if (config.group) {
+    const domains = sslStageDomains(stageId, card);
+    const count = domains.length;
+    subtitle = `${count} certificado${count === 1 ? '' : 's'} en la etapa «${stageById(stageId).n}»`;
+    bodyHtml = stageId === 'csr_deysi'
+      ? sslCsrDeysiBodyHtml(domains)
+      : sslEmisionBodyHtml(domains);
+  } else {
+    const domain = sslCardDomains(card).join(', ') || certTitle(card);
+    subject = config.subject(domain);
+    bodyHtml = sslCsrJorgeBodyHtml(domain);
+    subtitle = `Certificado: ${domain}`;
+  }
+  openMailComposer({
+    eyebrow: config.eyebrow,
+    title: config.heading,
+    subtitle,
+    to: config.to,
+    subject,
+    bodyHtml,
+    hint: config.hint
   });
 }
 

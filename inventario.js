@@ -75,18 +75,30 @@
       }
     },
     ssl: {
-      order: ['inicio', 'aviso', 'confirmacion', 'precio', 'pago', 'emision', 'instalacion'],
+      order: ['inicio', 'aviso', 'confirmacion', 'csr_deysi', 'csr_jorge', 'renovacion_jorge', 'emision', 'instalacion'],
       meta: {
         inicio: { n: 'Inicio', c: '#7d93a3' },
         aviso: { n: 'Correo de aviso', c: '#4a7fa3' },
         confirmacion: { n: 'Confirmación de renovación', c: '#4f8d86' },
-        precio: { n: 'Averiguar precio', c: '#ae853c' },
-        pago: { n: 'Pago', c: '#8176ad' },
+        csr_deysi: { n: 'Pedir CSR a Deysi', c: '#ae853c' },
+        csr_jorge: { n: 'Mandar CSR a Jorge Escalante - VLATAM', c: '#8176ad' },
+        renovacion_jorge: { n: 'Renovación de certificado por Jorge', c: '#3c7c9c' },
         emision: { n: 'Emisión de certificado', c: '#5f8a68' },
         instalacion: { n: 'Instalación en servidor', c: '#2c6f5c' }
       }
     }
   };
+
+  // Etapas de versiones anteriores del flujo SSL que aún pueden existir en
+  // respaldos o en Firestore antes de que el tablero los normalice.
+  const FLOW_STAGE_ALIASES = {
+    ssl: { precio: 'csr_deysi', pago: 'csr_jorge' }
+  };
+
+  function flowStageId(flow, stageId) {
+    const aliases = FLOW_STAGE_ALIASES[flow];
+    return (aliases && aliases[stageId]) || stageId;
+  }
 
   /* ------------------------------------------------------------------ */
   /* Utilidades                                                          */
@@ -320,7 +332,7 @@
   function flowStageMeta(card) {
     const flow = card && card._flow === 'ssl' ? 'ssl' : 'software';
     const defs = FLOW_STAGES[flow] || FLOW_STAGES.software;
-    const id = card && card.stage;
+    const id = flowStageId(flow, card && card.stage);
     return (defs.meta && defs.meta[id]) || { n: String(id || 'Sin etapa'), c: '#7d93a3' };
   }
 
@@ -399,7 +411,7 @@
           const card = cards[0];
           const flow = card._flow === 'ssl' ? 'ssl' : 'software';
           const defs = FLOW_STAGES[flow] || FLOW_STAGES.software;
-          const idx = defs.order.indexOf(card.stage);
+          const idx = defs.order.indexOf(flowStageId(flow, card.stage));
           const flowRank = flow === 'ssl' ? 1 : 0;
           return flowRank * 100 + (idx < 0 ? 99 : idx);
         }

@@ -7,7 +7,7 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
 - **`flujo.html`** — Tablero Kanban por etapas (página principal; `index.html` redirige aquí).
   - Dos flujos independientes, con datos y etapas propias: **Licencias software** y **Certificados SSL**.
   - Licencias: 13 etapas (inicio → correo de aviso → documento firmado → generar Solped → SOLPED aprobada → cotización → OC/OS → generar conformidad → certificado de licencia → confirmación de instalación → conformidad firmada → HES → factura).
-  - Certificados SSL: 7 etapas (inicio → correo de aviso → confirmación de renovación → averiguar precio → pago → emisión de certificado → instalación en servidor).
+  - Certificados SSL: 8 etapas (inicio → correo de aviso → confirmación de renovación → pedir CSR a Deysi → mandar CSR a Jorge Escalante - VLATAM → renovación de certificado por Jorge → emisión de certificado → instalación en servidor). Los respaldos antiguos con las etapas `precio` / `pago` se migran automáticamente a las nuevas etapas.
   - Encabezado por año y mes, arrastrar y soltar tarjetas, botones ‹ › para avanzar/retroceder y edición completa desde el detalle.
   - Alta de licencias o certificados en cualquier etapa, filtros por texto y owner, exportación/importación JSON y restauración de datos.
   - Botón **Listado**: muestra cada software/certificado del mes con su etapa actual, el paso siguiente y la fecha de vencimiento.
@@ -16,6 +16,10 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
     - Certificados SSL: `Aviso de próximo vencimiento y gestión de renovación de certificado - <certificado>`, con el nombre del certificado, la fecha de vencimiento y el primer nombre del owner.
     - Licencias: `Aviso de próximo vencimiento y gestión de renovación de licencia – <software>`, con el nombre del software, la fecha de vencimiento y el nombre del owner (p. ej. `ROSALES REYES ANA` → `Estimada Ana Rosales`).
   - En las tarjetas que están en la etapa **Correo de aviso** (certificados SSL y licencias), el botón de burbuja redacta un mensaje breve listo para copiar y enviar por **Microsoft Teams**: saluda al owner por su nombre con el saludo según la hora, indica el software o certificado y su fecha de vencimiento, y pide confirmar la renovación o su no renovación. El texto se puede editar antes de copiarlo.
+  - En el flujo de **Certificados SSL**, las tarjetas de las etapas **Pedir CSR a Deysi**, **Mandar CSR a Jorge Escalante - VLATAM** y **Emisión de certificado** muestran el botón **✉** con un correo listo (destinatario, asunto y texto editable, con botones para copiar cada parte):
+    - **Pedir CSR a Deysi**: asunto `Solicitud de CSR de certificados SSL próximos a vencer`; el cuerpo lista dinámicamente los dominios de todos los certificados que están en esa etapa y pide el CSR a Deysi.
+    - **Mandar CSR a Jorge Escalante - VLATAM**: destinatario `jorge@v-latam.com`, asunto `Envío de CSR para renovación de certificado - <dominio>` y cuerpo referido al certificado de la tarjeta.
+    - **Emisión de certificado**: asunto `Actualización de certificados SSL`; el cuerpo lista dinámicamente los dominios de todos los certificados que están en esa etapa, indica que se adjunta el certificado y solicita el apoyo de Deysi para la actualización.
   - El CSS y los JS se cargan con un parámetro de versión (`?v=fecha`) para que una publicación nueva no se vea con archivos viejos en caché.
 - **`inventario.html`** — Reporte consolidado conectado a la base compartida (referencia tipo Power BI).
   - KPIs (total, activas, por vencer ≤ 30 / 31–90 días, vencidas y precio ME), semáforo de vencimientos en dona, vencimientos por mes, distribución por etapa del requerimiento y áreas con más licencias.
