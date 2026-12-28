@@ -98,12 +98,17 @@
         const data = snap.exists() ? snap.data() : null;
         if (!data) {
           // Primera vez: publicar lo que ya existe en este navegador.
-          if (callbacks && callbacks.getLocal) push(flow, callbacks.getLocal());
+          if (callbacks && callbacks.getLocal) {
+            push(flow, callbacks.getLocal(), callbacks.getImportVersion && callbacks.getImportVersion());
+          }
           emit('live', 'Guardado en línea');
           return;
         }
         if (callbacks && callbacks.applyRemote) {
-          callbacks.applyRemote(Array.isArray(data.cards) ? data.cards : []);
+          callbacks.applyRemote(
+            Array.isArray(data.cards) ? data.cards : [],
+            data.inventoryImportVersion
+          );
         }
         emit('live', 'Guardado en línea');
       }, (error) => {
@@ -134,9 +139,9 @@
     stopWatch();
   }
 
-  function push(flow, cards) {
+  function push(flow, cards, inventoryImportVersion) {
     if (!db || !Array.isArray(cards)) return;
-    queue = { flow, cards };
+    queue = { flow, cards, inventoryImportVersion };
     if (!writing && !timer) timer = setTimeout(flush, 400);
   }
 
@@ -149,11 +154,15 @@
     emit('saving', 'Guardando…');
     try {
       const { doc, setDoc, serverTimestamp } = fns;
-      await setDoc(doc(db, COLLECTION, job.flow), {
+      const payload = {
         cards: job.cards,
         updatedAt: serverTimestamp(),
         updatedBy: clientId
-      }, { merge: true });
+      };
+      if (Number.isFinite(job.inventoryImportVersion)) {
+        payload.inventoryImportVersion = job.inventoryImportVersion;
+      }
+      await setDoc(doc(db, COLLECTION, job.flow), payload, { merge: true });
       emit('live', 'Guardado en línea');
     } catch (error) {
       // El respaldo local ya está guardado; se reintenta en el próximo cambio.

@@ -35,6 +35,173 @@ const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
 
 const ACTIVE_KEY = 'chinalco-flujo-activo';
 const SEED_PERIOD = { year: 2026, month: 12 };
+const INVENTORY_FLOW_IMPORT_VERSION = 1;
+const INVENTORY_FLOW_IMPORTS = {
+  software: [
+    {
+      inventoryId: 343,
+      name: 'ORACLE PRIMAVERA CLOUD',
+      vendor: 'Cima Gestion de Proyectos Limitada',
+      manufacturer: 'Sin Definir',
+      owner: 'RAMIREZ RAMIREZ, RICARDO',
+      area: 'Gerencia de Control de Proyectos',
+      expiry: '2027-02-09',
+      activation: '2026-02-10',
+      priority: 'Alta',
+      status: 'Activa',
+      quantity: 15,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: '',
+      priceMN: 0,
+      priceME: 28800,
+      note: 'Estado / Req. en inventario: Activa · HEES / HEE generada · Tipo de adquisición: Adquisición.',
+      description: 'País del fabricante: PERU · País del proveedor: PERU.'
+    },
+    {
+      inventoryId: 346,
+      name: 'DeepL translator',
+      vendor: 'Sin Definir',
+      manufacturer: 'Sin Definir',
+      owner: 'REN REN, QINGWEN',
+      area: 'Gerencia de Oficina Lima',
+      expiry: '2027-02-12',
+      activation: '2026-02-13',
+      priority: 'Baja',
+      status: 'Activa',
+      quantity: 4,
+      licenseType: 'Suscripción',
+      assignmentType: 'Por volumen/ Enterprise License',
+      invCode: '',
+      priceMN: 0,
+      priceME: 689.88,
+      note: 'Estado / Req. en inventario: Activa · Sin Definir · Tipo de adquisición: Renovacion sin incremento.',
+      description: 'País del fabricante: PERU · País del proveedor: PERU.'
+    },
+    {
+      inventoryId: 60,
+      name: 'Datto SaaS Protection - DRUVA',
+      vendor: 'CANVIA',
+      manufacturer: 'DRUVA',
+      owner: 'MARTINEZ MARTINEZ, WILLIAM EDGARDO',
+      area: 'Gerencia de TICA',
+      expiry: '2027-02-28',
+      activation: '2026-03-01',
+      priority: 'Alta',
+      status: 'En revisión',
+      quantity: 1,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: 'SOF-0059',
+      priceMN: 0,
+      priceME: 28000,
+      note: 'Estado / Req. en inventario: En revisión · Con Ord Compra / Servicio · Tipo de adquisición: Renovacion sin incremento.',
+      description: 'País del fabricante: PERU · País del proveedor: PERU.'
+    },
+    {
+      inventoryId: 135,
+      name: 'MINITAB',
+      vendor: 'MINITAB',
+      manufacturer: 'MINITAB',
+      owner: 'MUÑOZ MUÑOZ, ALFONSO ARMANDO',
+      area: 'Dirección de Producción',
+      expiry: '2027-02-28',
+      activation: '2026-02-28',
+      priority: 'Alta',
+      status: 'Activa',
+      quantity: 56,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: 'SOF-0112',
+      priceMN: 0,
+      priceME: 41563.20,
+      note: 'Estado / Req. en inventario: Activa · HEES / HEE generada · Tipo de adquisición: Renovación con incremento.',
+      description: 'País del fabricante: PERU · País del proveedor: ESTADOS UNIDOS.'
+    },
+    {
+      inventoryId: 268,
+      name: 'TIMining Aris',
+      vendor: 'TEGNOLOGÍA E INNOVACIÓN EN MINERÍA',
+      manufacturer: 'TIMining',
+      owner: 'POMA POMA, MARIO ALEJANDRO',
+      area: 'Gerencia de Mina',
+      expiry: '2027-03-23',
+      activation: '2026-03-24',
+      priority: 'Alta',
+      status: 'Activa',
+      quantity: 10,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: 'SOF-0063',
+      priceMN: 0,
+      priceME: 83378,
+      note: 'Estado / Req. en inventario: Activa · Con Ord Compra / Servicio · Tipo de adquisición: Renovacion sin incremento.',
+      description: 'País del fabricante: PERU · País del proveedor: CHILE.'
+    },
+    {
+      inventoryId: 41,
+      name: 'ADOBE CREATIVE CLOUD',
+      vendor: 'PROFILE CONSULTING GROUP S.A.C',
+      manufacturer: 'ADOBE',
+      owner: 'CAVERO EGUSQUIZA CAVERO EGUSQUIZA, DIANA ARTEMISA',
+      area: 'Gerencia de Comunicaciones e Imagen Institucional',
+      expiry: '2027-03-26',
+      activation: '2026-07-22',
+      priority: 'Media',
+      status: 'Activa',
+      quantity: 7,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: 'SOF-0065',
+      priceMN: 0,
+      priceME: 8400,
+      note: 'Estado / Req. en inventario: Activa · HEES / HEE generada · Tipo de adquisición: Renovación con incremento.',
+      description: 'País del fabricante: PERU · País del proveedor: PERU.'
+    },
+    {
+      inventoryId: 7,
+      name: 'Adobe PDF - ACROBAT PRO',
+      vendor: 'PROFILE CONSULTING GROUP S.A.C',
+      manufacturer: 'ADOBE',
+      owner: 'CAVERO EGUSQUIZA CAVERO EGUSQUIZA, DIANA ARTEMISA',
+      area: 'Gerencia de Comunicaciones e Imagen Institucional',
+      expiry: '2027-03-26',
+      activation: '2026-07-24',
+      priority: 'Alta',
+      status: 'Activa',
+      quantity: 3,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: '',
+      priceMN: 0,
+      priceME: 275,
+      note: 'Estado / Req. en inventario: Activa · HEES / HEE generada · Tipo de adquisición: Renovación con incremento.',
+      description: 'País del fabricante: PERU · País del proveedor: PERU.'
+    }
+  ],
+  ssl: [
+    {
+      inventoryId: 359,
+      name: 'Certificado SSL - odjit.chinalco.com.pe',
+      vendor: 'Sin Definir',
+      manufacturer: 'Sin Definir',
+      owner: 'MARTINEZ MARTINEZ, WILLIAM EDGARDO',
+      area: 'Gerencia de TICA',
+      expiry: '2027-01-31',
+      activation: '2026-07-16',
+      priority: 'Alta',
+      status: 'Activa',
+      quantity: 1,
+      licenseType: 'Suscripción',
+      assignmentType: 'Named User License (NUL)',
+      invCode: '',
+      priceMN: 0,
+      priceME: 0,
+      note: 'Estado / Req. en inventario: Activa · Sin Definir · Tipo de adquisición: SSL.',
+      description: 'País del fabricante: PERU · País del proveedor: PERU.'
+    }
+  ]
+};
 
 const FLOWS = {
   software: {
@@ -58,6 +225,58 @@ const FLOWS = {
     seed: seedSsl
   }
 };
+
+function mergeInventoryFlowCards(cards, flow, now = new Date().toISOString()) {
+  const imports = INVENTORY_FLOW_IMPORTS[flow] || [];
+  const prefix = FLOWS[flow].idPrefix;
+  const normalize = (value) => String(value == null ? '' : value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  let next = cards
+    .map((card) => Number(String(card.id).replace(/\D/g, '')))
+    .filter(Number.isFinite)
+    .reduce((max, value) => Math.max(max, value), 0) + 1;
+  let changed = false;
+
+  imports.forEach((source) => {
+    const sourceName = normalize(source.name);
+    const sourceCode = normalize(source.invCode);
+    const existing = cards.find((card) =>
+      (card.inventoryId != null && String(card.inventoryId) === String(source.inventoryId))
+      || (sourceCode && normalize(card.invCode) === sourceCode)
+      || normalize(card.name) === sourceName
+    );
+    if (existing) {
+      if (existing.inventoryId == null) {
+        existing.inventoryId = source.inventoryId;
+        changed = true;
+      }
+      return;
+    }
+
+    const period = source.expiry.slice(0, 7);
+    cards.push({
+      ...source,
+      id: `${prefix}-${String(next++).padStart(3, '0')}`,
+      stage: 'inicio',
+      period,
+      updated: now,
+      history: [{ stage: 'inicio', at: now, text: 'Agregada al flujo desde el inventario.' }]
+    });
+    changed = true;
+  });
+  return changed;
+}
+
+function ensureInventoryFlowCards(state, flow) {
+  if (Number(state.inventoryImportVersion) >= INVENTORY_FLOW_IMPORT_VERSION) return false;
+  mergeInventoryFlowCards(state.cards, flow);
+  state.inventoryImportVersion = INVENTORY_FLOW_IMPORT_VERSION;
+  return true;
+}
 
 function storedFlow() {
   try {
@@ -548,6 +767,7 @@ function seedSoftware() {
   cards.forEach((card) => {
     card.history = [{ stage: card.stage, at: now, text: 'Licencia registrada en esta etapa.' }];
   });
+  mergeInventoryFlowCards(cards, 'software', now);
   return cards;
 }
 
@@ -609,6 +829,7 @@ function seedSsl() {
   cards.forEach((card) => {
     card.history = [{ stage: card.stage, at: now, text: 'Certificado registrado en esta etapa.' }];
   });
+  mergeInventoryFlowCards(cards, 'ssl', now);
   return cards;
 }
 
@@ -660,37 +881,57 @@ function normalizeState(parsed) {
 }
 
 let state = loadState() || { period: { ...SEED_PERIOD }, cards: flowMeta().seed() };
+const initialInventoryImports = ensureInventoryFlowCards(state, activeFlow);
 let lastPushed = JSON.stringify(state.cards);
+let lastPushedImportVersion = state.inventoryImportVersion;
 
 /* Guarda en este navegador y, si hay sincronización, envía las tarjetas. */
-function save() {
+function saveLocalState() {
   try {
     localStorage.setItem(flowMeta().key, JSON.stringify(state));
   } catch {
     /* almacenamiento no disponible */
   }
-  const cardsJson = JSON.stringify(state.cards);
-  if (cardsJson === lastPushed) return;
-  lastPushed = cardsJson;
-  if (window.LicenseSync) window.LicenseSync.push(activeFlow, state.cards);
 }
+
+function save() {
+  saveLocalState();
+  const cardsJson = JSON.stringify(state.cards);
+  if (cardsJson === lastPushed && state.inventoryImportVersion === lastPushedImportVersion) return;
+  lastPushed = cardsJson;
+  lastPushedImportVersion = state.inventoryImportVersion;
+  if (window.LicenseSync) {
+    window.LicenseSync.push(activeFlow, state.cards, state.inventoryImportVersion);
+  }
+}
+if (initialInventoryImports) saveLocalState();
 
 /* Cambios llegados de otra computadora: se adoptan sin reenviarlos. */
 let remotePrimed = false;
 
-function applyRemoteCards(cards) {
+function applyRemoteCards(cards, remoteImportVersion) {
   if (!Array.isArray(cards)) return;
   const first = !remotePrimed;
   remotePrimed = true;
   const clean = normalizeCards(cards);
-  if (JSON.stringify(clean) === JSON.stringify(state.cards)) return;
+  const remoteJson = JSON.stringify(clean);
+  const remoteVersion = Number(remoteImportVersion) || 0;
+  const importsNeedAdding = remoteVersion < INVENTORY_FLOW_IMPORT_VERSION;
+  if (importsNeedAdding) mergeInventoryFlowCards(clean, activeFlow);
+  const nextVersion = Math.max(remoteVersion, INVENTORY_FLOW_IMPORT_VERSION);
+  const changed = JSON.stringify(clean) !== JSON.stringify(state.cards)
+    || Number(state.inventoryImportVersion) !== nextVersion;
+  lastPushed = remoteJson;
+  lastPushedImportVersion = remoteVersion;
+  if (!changed) return;
   state.cards = clean;
-  lastPushed = JSON.stringify(state.cards);
+  state.inventoryImportVersion = nextVersion;
   try {
     localStorage.setItem(flowMeta().key, JSON.stringify(state));
   } catch {
     /* almacenamiento no disponible */
   }
+  if (importsNeedAdding) save();
   render();
   if (!first) showToast('Datos actualizados desde otro equipo');
 }
@@ -2112,8 +2353,11 @@ function switchFlow(id) {
   }
   STAGES = FLOWS[id].stages;
   state = loadState() || { period: { ...SEED_PERIOD }, cards: FLOWS[id].seed() };
+  ensureInventoryFlowCards(state, id);
   lastPushed = JSON.stringify(state.cards);
+  lastPushedImportVersion = state.inventoryImportVersion;
   remotePrimed = false;
+  saveLocalState();
   $('#q').value = '';
   $('#owner-filter').innerHTML = '<option value="">Todos los owners</option>';
   render();
@@ -2191,6 +2435,7 @@ function startSync() {
   if (!window.LicenseSync) return;
   window.LicenseSync.start(activeFlow, {
     getLocal: () => state.cards,
+    getImportVersion: () => state.inventoryImportVersion,
     applyRemote: applyRemoteCards
   });
 }
