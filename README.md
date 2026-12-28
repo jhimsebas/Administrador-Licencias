@@ -37,7 +37,6 @@ Prototipo web para controlar el avance de las renovaciones de licencias de softw
 
 Al abrir el tablero aparece una pantalla de ingreso. Se entra con un **código único**, sin contraseña:
 
-- Código actual: **`TICA2026`**
 - Se puede cambiar en `acceso.js` (`codigo` y `nombre`).
 - Opción “Mantener la sesión en este equipo”: guarda el acceso en ese navegador; si se desmarca, se pide de nuevo al cerrar la pestaña.
 - El botón **Salir** del encabezado borra el acceso y vuelve a la pantalla de ingreso.
