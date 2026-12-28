@@ -22,8 +22,10 @@
   `python tools/generar_inventario.py Dashboard/licencias.csv --output inventario.json`
 - Load or replace `boards/inventario` in Firestore:
   `python tools/generar_inventario.py Dashboard/licencias.csv --force`
-- There is no test runner, lint script, or build step in `package.json`.
-- There is no existing automated single-test command; validate changes by starting the app and exercising the affected page in a browser.
+- Run the Python unit tests: `python -m unittest discover -s tests -v`
+- Run one Python test: `python -m unittest tests.test_generar_inventario.InventoryImportTests.test_build_consolidates_licenses_and_deduplicates_owners -v`
+- Check JavaScript syntax: `node --check <file.js>` (the GitHub Actions workflow checks all app scripts).
+- There is no lint script or build step in `package.json`; browser changes still need manual verification in the affected page.
 
 ## Architecture and data flow
 
