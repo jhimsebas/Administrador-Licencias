@@ -2,3 +2,5 @@ node_modules/
 .env
 *.pbix
 Dashboard/
+__pycache__/
+*.py[cod]
